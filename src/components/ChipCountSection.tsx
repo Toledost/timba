@@ -373,7 +373,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
-    backgroundColor: '#0d1a2b',
+    backgroundColor: Colors.blueMuted,
   },
   bancaLabel: {
     color: Colors.textSecondary,
@@ -463,7 +463,7 @@ const styles = StyleSheet.create({
     fontWeight: '800',
   },
   settlementRowPaid: {
-    backgroundColor: '#0d2b15',
+    backgroundColor: Colors.greenMuted,
     borderColor: Colors.green,
     borderWidth: 1,
     opacity: 0.7,
@@ -512,10 +512,10 @@ const styles = StyleSheet.create({
     fontWeight: '700',
   },
   chipSumOk: {
-    backgroundColor: '#0d2b15',
+    backgroundColor: Colors.greenMuted,
   },
   chipSumWarn: {
-    backgroundColor: '#2b1f0d',
+    backgroundColor: Colors.yellowMuted,
   },
   chipSumLabel: {
     color: Colors.text,

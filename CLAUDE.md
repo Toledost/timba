@@ -104,6 +104,19 @@ npm test             # Jest (jest-expo) — tests en src/utils/__tests__
 | red | #f85149 | Negative balance, losses |
 | yellow | #d29922 | Warnings, latest tx badge |
 | blue | #58a6ff | Actions, selections |
+| accent | #f0b429 | Identidad: logo, tab activo, líder de la mesa |
+| felt | #1f6f4a | Verde paño (logo) |
+| greenMuted / redMuted / blueMuted / yellowMuted | — | Fondos apagados de estados |
+| overlay | rgba(0,0,0,0.7) | Fondo de modales |
+
+Todo color, radio (`Radius`) y mínimo táctil (`TOUCH_MIN`) sale de `src/theme.ts`: no escribir hex ni `borderRadius` a mano. Para montos que cambian en vivo usar `tabularNums`.
+
+## UI compartida (`src/components/ui/`)
+- `Icon`: único set de íconos (`MaterialCommunityIcons`). No usar emojis como íconos de interfaz (no se tiñen y cambian según plataforma); los emojis quedan solo en texto para compartir y medallas.
+- `Button`: variantes `primary`, `outline`, `danger`, `dangerOutline`, `successOutline`, `ghost`; prop `compact` para usar dentro de cards.
+- `BottomSheet`: todos los modales inferiores (fade + slide, handle, título con cerrar, `KeyboardAvoidingView`, cerrar tocando afuera).
+- `AmountPicker`: "1 juego" o monto libre (buy-in, comprar/vender a banca).
+- `Avatar`: iniciales con color estable por id. `ChipLogo`: logo de ficha. `Toast`: aviso con "Deshacer" (en la Mesa deshace con `removeTransaction(id)`, no con `undoLastTransaction`).
 
 ## Build Scripts
 | Script | Cuándo usar |

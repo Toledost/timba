@@ -11,6 +11,7 @@ import { GameConfig } from '../types';
 import { formatCurrency } from '../utils/currency';
 import { computeGameValue } from '../utils/balance';
 import { Colors, Spacing, FontSize } from '../theme';
+import { Icon } from './ui/Icon';
 
 interface GameConfigFormProps {
   config: GameConfig;
@@ -118,7 +119,7 @@ export function GameConfigForm({
               }}
               hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
             >
-              <Text style={styles.removeBtnText}>✕</Text>
+              <Icon name="close" size={18} color={Colors.red} />
             </TouchableOpacity>
           )}
         </View>
@@ -295,11 +296,6 @@ const styles = StyleSheet.create({
   removeBtn: {
     padding: 4,
   },
-  removeBtnText: {
-    color: Colors.red,
-    fontSize: FontSize.sm,
-    fontWeight: '700',
-  },
   addDenomBtn: {
     borderWidth: 1,
     borderColor: Colors.blue,
@@ -328,7 +324,7 @@ const styles = StyleSheet.create({
   },
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
+    backgroundColor: Colors.overlay,
     justifyContent: 'center',
     padding: Spacing.md,
   },

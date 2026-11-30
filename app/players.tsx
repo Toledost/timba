@@ -5,15 +5,16 @@ import {
   FlatList,
   TouchableOpacity,
   TextInput,
-  Modal,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePlayersStore, useHistoryStore, useSessionStore } from '../src/store';
 import { Player } from '../src/types';
-import { Colors, Spacing, FontSize } from '../src/theme';
+import { Colors, Spacing, FontSize, Radius } from '../src/theme';
+import { Avatar } from '../src/components/ui/Avatar';
+import { Button } from '../src/components/ui/Button';
+import { BottomSheet } from '../src/components/ui/BottomSheet';
+import { Icon } from '../src/components/ui/Icon';
 import { formatDateTime, formatCurrency } from '../src/utils/currency';
 import { computeRanking } from '../src/utils/ranking';
 import { RankingCard } from '../src/components/RankingCard';
@@ -78,6 +79,7 @@ export default function PlayersScreen() {
     const locked = isInSession(item.id);
     return (
       <View style={styles.playerRow}>
+        <Avatar id={item.id} name={item.alias || item.name} size={40} />
         <TouchableOpacity style={styles.playerInfo} onPress={() => setStatsPlayer(item)}>
           <Text style={styles.playerName}>{item.name}</Text>
           {item.alias ? <Text style={styles.playerAlias}>{item.alias}</Text> : null}
@@ -101,8 +103,9 @@ export default function PlayersScreen() {
             style={styles.editBtn}
             onPress={() => openEdit(item)}
             hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+            accessibilityLabel={`Editar a ${item.name}`}
           >
-            <Text style={styles.editBtnText}>Editar</Text>
+            <Icon name="pencil-outline" size={18} color={Colors.text} />
           </TouchableOpacity>
           <TouchableOpacity
             style={[styles.deleteBtn, locked && styles.deleteBtnDisabled]}
@@ -111,7 +114,7 @@ export default function PlayersScreen() {
             disabled={locked}
             accessibilityLabel={locked ? 'No se puede eliminar: está en la partida' : 'Eliminar jugador'}
           >
-            <Text style={styles.deleteBtnText}>✕</Text>
+            <Icon name="trash-can-outline" size={18} color={locked ? Colors.textSecondary : Colors.red} />
           </TouchableOpacity>
         </View>
       </View>
@@ -126,7 +129,7 @@ export default function PlayersScreen() {
         renderItem={renderPlayer}
         ListEmptyComponent={
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>👤</Text>
+            <Icon name="account-group" size={64} color={Colors.textSecondary} />
             <Text style={styles.emptyTitle}>Sin jugadores</Text>
             <Text style={styles.emptySubtitle}>Agrega jugadores para usarlos en las partidas</Text>
           </View>
@@ -142,19 +145,15 @@ export default function PlayersScreen() {
         }
       />
 
-      <TouchableOpacity style={styles.fab} onPress={openAdd}>
-        <Text style={styles.fabText}>+ Jugador</Text>
-      </TouchableOpacity>
+      <Button icon="account-plus" label="Jugador" onPress={openAdd} style={styles.fab} />
 
       {/* Add / Edit Modal */}
-      <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={() => setModalVisible(false)}>
-        <KeyboardAvoidingView
-          style={styles.modalOverlay}
-          behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        >
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>{editingPlayer ? 'Editar Jugador' : 'Nuevo Jugador'}</Text>
-
+      <BottomSheet
+        visible={modalVisible}
+        onClose={() => setModalVisible(false)}
+        title={editingPlayer ? 'Editar jugador' : 'Nuevo jugador'}
+      >
+            <View style={{ height: Spacing.sm }} />
             <Text style={styles.inputLabel}>Nombre *</Text>
             <TextInput
               style={[styles.input, nameError ? styles.inputError : null]}
@@ -179,16 +178,13 @@ export default function PlayersScreen() {
               maxLength={30}
             />
 
-            <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-              <Text style={styles.saveBtnText}>{editingPlayer ? 'Guardar Cambios' : 'Agregar Jugador'}</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setModalVisible(false)}>
-              <Text style={styles.cancelBtnText}>Cancelar</Text>
-            </TouchableOpacity>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+            <Button
+              label={editingPlayer ? 'Guardar cambios' : 'Agregar jugador'}
+              onPress={handleSave}
+              style={{ marginTop: Spacing.sm }}
+            />
+            <Button variant="ghost" label="Cancelar" onPress={() => setModalVisible(false)} style={{ marginTop: Spacing.xs }} />
+      </BottomSheet>
 
       <PlayerStatsModal
         player={statsPlayer}
@@ -224,8 +220,9 @@ const styles = StyleSheet.create({
   playerRow: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 12,
     backgroundColor: Colors.surface,
-    borderRadius: 10,
+    borderRadius: Radius.md,
     borderWidth: 1,
     borderColor: Colors.border,
     marginHorizontal: Spacing.md,
@@ -244,47 +241,32 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 6,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
+    borderRadius: Radius.sm + 2,
+    width: 40,
+    height: 40,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  editBtnText: { color: Colors.text, fontSize: FontSize.sm },
   deleteBtn: {
-    backgroundColor: '#3a1a1a',
+    backgroundColor: Colors.redMuted,
     borderWidth: 1,
-    borderColor: Colors.red,
-    borderRadius: 6,
-    width: 32,
-    height: 32,
+    borderColor: Colors.redBorder,
+    borderRadius: Radius.sm + 2,
+    width: 40,
+    height: 40,
     alignItems: 'center',
     justifyContent: 'center',
   },
   deleteBtnDisabled: { borderColor: Colors.border, backgroundColor: Colors.surfaceRaised, opacity: 0.4 },
-  deleteBtnText: { color: Colors.red, fontSize: FontSize.sm, fontWeight: '700' },
   empty: { alignItems: 'center', justifyContent: 'center', marginTop: 80, padding: Spacing.xl },
-  emptyIcon: { fontSize: 56, marginBottom: Spacing.md },
-  emptyTitle: { color: Colors.text, fontSize: FontSize.xl, fontWeight: '700' },
+  emptyTitle: { color: Colors.text, fontSize: FontSize.xl, fontWeight: '700', marginTop: Spacing.md },
   emptySubtitle: { color: Colors.textSecondary, fontSize: FontSize.sm, textAlign: 'center', marginTop: Spacing.sm },
   fab: {
     position: 'absolute',
     bottom: 24,
     right: Spacing.md,
     left: Spacing.md,
-    backgroundColor: Colors.blue,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
   },
-  fabText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
-  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
-  modalSheet: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    padding: Spacing.md,
-    paddingBottom: 36,
-  },
-  modalTitle: { color: Colors.text, fontSize: FontSize.lg, fontWeight: '700', marginBottom: Spacing.md },
   inputLabel: {
     color: Colors.textSecondary,
     fontSize: FontSize.xs,
@@ -297,7 +279,7 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
+    borderRadius: Radius.sm + 2,
     color: Colors.text,
     fontSize: FontSize.md,
     paddingHorizontal: 12,
@@ -306,14 +288,4 @@ const styles = StyleSheet.create({
   },
   inputError: { borderColor: Colors.red },
   errorText: { color: Colors.red, fontSize: FontSize.xs, marginTop: -8, marginBottom: Spacing.sm },
-  saveBtn: {
-    backgroundColor: Colors.blue,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: Spacing.sm,
-  },
-  saveBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
-  cancelBtn: { paddingVertical: 12, alignItems: 'center', marginTop: 6 },
-  cancelBtnText: { color: Colors.textSecondary, fontSize: FontSize.sm },
 });

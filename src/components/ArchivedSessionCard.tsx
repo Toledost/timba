@@ -6,6 +6,7 @@ import { computeSettlements } from '../utils/balance';
 import { buildTricountCsv, shareTricountCsv } from '../utils/tricount';
 import { TransactionList } from './TransactionList';
 import { Colors, Spacing, FontSize } from '../theme';
+import { Icon } from './ui/Icon';
 
 const HIT = { top: 8, bottom: 8, left: 8, right: 8 };
 const pad2 = (n: number) => String(n).padStart(2, '0');
@@ -64,13 +65,13 @@ export function ArchivedSessionCard({ session: as, onShowResult, onShare, onDele
         <View style={styles.headerActions}>
           <Text style={styles.meta}>{formatDuration(as)} · {as.transactionCount} mov.</Text>
           <TouchableOpacity onPress={onShowResult} hitSlop={HIT} accessibilityLabel="Ver tarjeta de resultado">
-            <Text style={styles.link}>🏆</Text>
+            <Icon name="trophy-outline" size={20} color={Colors.accent} />
           </TouchableOpacity>
           <TouchableOpacity onPress={onShare} hitSlop={HIT} accessibilityLabel="Compartir como texto">
-            <Text style={styles.link}>⬆</Text>
+            <Icon name="share-variant" size={20} color={Colors.blue} />
           </TouchableOpacity>
           <TouchableOpacity onPress={onDelete} hitSlop={HIT} accessibilityLabel="Eliminar partida">
-            <Text style={styles.deleteBtn}>✕</Text>
+            <Icon name="trash-can-outline" size={20} color={Colors.red} />
           </TouchableOpacity>
         </View>
       </View>
@@ -88,8 +89,9 @@ export function ArchivedSessionCard({ session: as, onShowResult, onShare, onDele
         <View style={styles.block}>
           <View style={styles.blockHeader}>
             <Text style={styles.blockTitle}>PAGOS A REALIZAR</Text>
-            <TouchableOpacity onPress={exportTricount} hitSlop={HIT}>
-              <Text style={styles.link}>📤 Tricount</Text>
+            <TouchableOpacity onPress={exportTricount} hitSlop={HIT} style={styles.iconLink}>
+              <Icon name="export-variant" size={16} color={Colors.blue} />
+              <Text style={styles.link}>Tricount</Text>
             </TouchableOpacity>
           </View>
           {settlements.map((s, idx) => (
@@ -155,7 +157,7 @@ const styles = StyleSheet.create({
   date: { color: Colors.text, fontSize: FontSize.sm, fontWeight: '700' },
   meta: { color: Colors.textSecondary, fontSize: FontSize.xs },
   link: { color: Colors.blue, fontSize: FontSize.sm, fontWeight: '700' },
-  deleteBtn: { color: Colors.red, fontSize: FontSize.sm, fontWeight: '700' },
+  iconLink: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   playerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 3 },
   playerName: { color: Colors.textSecondary, fontSize: FontSize.sm },
   playerResult: { fontSize: FontSize.sm, fontWeight: '700' },

@@ -142,7 +142,7 @@ function WinLossBar({ wins, losses, games, totalWon, totalLost }: {
 }
 
 const styles = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'center', padding: Spacing.md },
+  overlay: { flex: 1, backgroundColor: Colors.overlay, justifyContent: 'center', padding: Spacing.md },
   sheet: {
     backgroundColor: Colors.surface,
     borderRadius: 14,
@@ -177,8 +177,8 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.md,
     borderWidth: 1,
   },
-  totalPos: { backgroundColor: '#0d2b15', borderColor: Colors.green },
-  totalNeg: { backgroundColor: '#2b1010', borderColor: Colors.red },
+  totalPos: { backgroundColor: Colors.greenMuted, borderColor: Colors.green },
+  totalNeg: { backgroundColor: Colors.redMuted, borderColor: Colors.red },
   totalZero: { backgroundColor: Colors.surfaceRaised, borderColor: Colors.border },
   totalLabel: { color: Colors.textSecondary, fontSize: FontSize.sm, fontWeight: '600' },
   totalVal: { fontSize: FontSize.xl, fontWeight: '800' },

@@ -14,6 +14,7 @@ import { CollapsibleSection } from '../src/components/CollapsibleSection';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
 import { ArchivedSessionCard, buildShareText } from '../src/components/ArchivedSessionCard';
 import { ResultCardModal } from '../src/components/ResultCardModal';
+import { Icon } from '../src/components/ui/Icon';
 
 export default function HistoryScreen() {
   const { session, removeTransaction, editTransaction, endSession } = useSessionStore();
@@ -57,7 +58,8 @@ export default function HistoryScreen() {
         {session ? (
           <>
             <CollapsibleSection
-              title={`📋 Movimientos (${session.transactions.length})`}
+              title={`Movimientos (${session.transactions.length})`}
+              icon="swap-horizontal"
               open={txOpen}
               onToggle={() => setTxOpen((v) => !v)}
             >
@@ -71,7 +73,8 @@ export default function HistoryScreen() {
             </CollapsibleSection>
 
             <CollapsibleSection
-              title="🎲 Conteo de fichas"
+              title="Conteo de fichas"
+              icon="poker-chip"
               open={chipCountOpen}
               onToggle={() => setChipCountOpen((v) => !v)}
             >
@@ -90,14 +93,15 @@ export default function HistoryScreen() {
           </>
         ) : archivedSessions.length === 0 ? (
           <View style={styles.empty}>
-            <Text style={styles.emptyIcon}>📋</Text>
+            <Icon name="history" size={64} color={Colors.textSecondary} />
             <Text style={styles.emptyTitle}>Sin partidas</Text>
             <Text style={styles.emptySubtitle}>Las partidas guardadas aparecen aquí</Text>
           </View>
         ) : null}
 
         <CollapsibleSection
-          title={`📚 Partidas anteriores (${archivedSessions.length})`}
+          title={`Partidas anteriores (${archivedSessions.length})`}
+          icon="book-open-variant"
           open={archivedOpen}
           onToggle={() => setArchivedOpen((v) => !v)}
         >
@@ -140,7 +144,7 @@ export default function HistoryScreen() {
         visible={!!deleteTxId}
         title="¿Eliminar movimiento?"
         message={deleteTx ? `${getName(deleteTx.fromPlayerId)} → ${getName(deleteTx.toPlayerId)} · ${formatCurrency(deleteTx.amount)}` : undefined}
-        confirmLabel="↩ Eliminar"
+        confirmLabel="Eliminar"
         onConfirm={() => { const id = deleteTxId!; setDeleteTxId(null); removeTransaction(id); }}
         onCancel={() => setDeleteTxId(null)}
       />
@@ -162,8 +166,7 @@ export default function HistoryScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   empty: { alignItems: 'center', justifyContent: 'center', marginTop: 80, padding: Spacing.xl },
-  emptyIcon: { fontSize: 56, marginBottom: Spacing.md },
-  emptyTitle: { color: Colors.text, fontSize: FontSize.xl, fontWeight: '700' },
+  emptyTitle: { color: Colors.text, fontSize: FontSize.xl, fontWeight: '700', marginTop: Spacing.md },
   emptySubtitle: { color: Colors.textSecondary, fontSize: FontSize.sm, textAlign: 'center', marginTop: Spacing.sm },
   noArchived: { color: Colors.textSecondary, padding: Spacing.md, fontSize: FontSize.sm },
 });

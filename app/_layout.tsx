@@ -2,9 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { Tabs, useRouter } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
-import { Text } from 'react-native';
 import { useConfigStore, usePlayersStore, useSessionStore, useHistoryStore } from '../src/store';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
+import { Icon } from '../src/components/ui/Icon';
 import { Colors } from '../src/theme';
 
 // El splash queda visible hasta que se cargan los datos: así no parpadea
@@ -57,7 +57,7 @@ export default function RootLayout() {
             height: 60,
             paddingBottom: 8,
           },
-          tabBarActiveTintColor: Colors.blue,
+          tabBarActiveTintColor: Colors.accent,
           tabBarInactiveTintColor: Colors.textSecondary,
           tabBarLabelStyle: { fontSize: 11, fontWeight: '600' },
         }}
@@ -66,28 +66,28 @@ export default function RootLayout() {
           name="index"
           options={{
             title: 'Mesa',
-            tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>♠</Text>,
+            tabBarIcon: ({ color, size }) => <Icon name="cards-playing-spade" size={size} color={color} />,
           }}
         />
         <Tabs.Screen
           name="players"
           options={{
             title: 'Jugadores',
-            tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>👤</Text>,
+            tabBarIcon: ({ color, size }) => <Icon name="account-group" size={size} color={color} />,
           }}
         />
         <Tabs.Screen
           name="history"
           options={{
             title: 'Historial',
-            tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>📋</Text>,
+            tabBarIcon: ({ color, size }) => <Icon name="history" size={size} color={color} />,
           }}
         />
         <Tabs.Screen
           name="settings"
           options={{
             title: 'Config',
-            tabBarIcon: ({ color }) => <Text style={{ fontSize: 20, color }}>⚙</Text>,
+            tabBarIcon: ({ color, size }) => <Icon name="cog" size={size} color={color} />,
           }}
         />
       </Tabs>

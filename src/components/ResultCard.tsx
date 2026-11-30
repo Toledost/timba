@@ -86,14 +86,14 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
   },
   card: {
-    backgroundColor: '#0d1117',
+    backgroundColor: Colors.background,
     borderRadius: 16,
     borderWidth: 1,
     borderColor: Colors.yellow,
     overflow: 'hidden',
   },
   header: {
-    backgroundColor: '#161b22',
+    backgroundColor: Colors.surface,
     padding: Spacing.md,
     alignItems: 'center',
     borderBottomWidth: 1,
@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
   winnerBlock: {
     alignItems: 'center',
     padding: Spacing.md,
-    backgroundColor: '#0d2b15',
+    backgroundColor: Colors.greenMuted,
     borderBottomWidth: 1,
     borderBottomColor: Colors.border,
   },
@@ -169,7 +169,7 @@ const styles = StyleSheet.create({
   loserBlock: {
     alignItems: 'center',
     padding: Spacing.md,
-    backgroundColor: '#2b1010',
+    backgroundColor: Colors.redMuted,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
   },

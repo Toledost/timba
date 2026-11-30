@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet } from 'react-native';
 import { Transaction } from '../types';
 import { formatCurrency, formatDateTime } from '../utils/currency';
 import { Colors, Spacing, FontSize } from '../theme';
+import { Icon } from './ui/Icon';
 
 interface Props {
   /** En orden cronológico (se muestran del más nuevo al más viejo). */
@@ -64,12 +65,12 @@ export function TransactionList({ transactions, playerIds, getName, onEdit, onDe
                 <View style={styles.actions}>
                   {onEdit && (
                     <TouchableOpacity onPress={() => onEdit(tx.id)} hitSlop={HIT} accessibilityLabel="Editar movimiento">
-                      <Text style={styles.editBtn}>✏️</Text>
+                      <Icon name="pencil-outline" size={18} color={Colors.textSecondary} />
                     </TouchableOpacity>
                   )}
                   {onDelete && (
                     <TouchableOpacity onPress={() => onDelete(tx.id)} hitSlop={HIT} accessibilityLabel="Eliminar movimiento">
-                      <Text style={styles.deleteBtn}>↩</Text>
+                      <Icon name="trash-can-outline" size={18} color={Colors.red} />
                     </TouchableOpacity>
                   )}
                 </View>
@@ -107,7 +108,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 4,
   },
-  chipActive: { borderColor: Colors.blue, backgroundColor: '#0d1f36' },
+  chipActive: { borderColor: Colors.blue, backgroundColor: Colors.blueMuted },
   chipText: { color: Colors.textSecondary, fontSize: FontSize.xs, fontWeight: '600' },
   chipTextActive: { color: Colors.blue },
   count: { color: Colors.textSecondary, fontSize: FontSize.xs, paddingHorizontal: Spacing.md, paddingTop: Spacing.sm },
@@ -129,6 +130,4 @@ const styles = StyleSheet.create({
   right: { alignItems: 'flex-end' },
   amount: { color: Colors.text, fontSize: FontSize.md, fontWeight: '800' },
   actions: { flexDirection: 'row', gap: 10, marginTop: 6, justifyContent: 'flex-end' },
-  editBtn: { fontSize: FontSize.md },
-  deleteBtn: { color: Colors.red, fontSize: FontSize.lg, fontWeight: '700' },
 });

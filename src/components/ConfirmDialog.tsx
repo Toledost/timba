@@ -1,6 +1,7 @@
 import React from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
-import { Colors, Spacing, FontSize } from '../theme';
+import { Modal, View, Text, StyleSheet } from 'react-native';
+import { Colors, Spacing, FontSize, Radius } from '../theme';
+import { Button } from './ui/Button';
 
 interface ConfirmDialogProps {
   visible: boolean;
@@ -39,16 +40,14 @@ export function ConfirmDialog({
           <Text style={styles.title}>{title}</Text>
           {message ? <Text style={[styles.message, warning && styles.warning]}>{message}</Text> : null}
           {confirmLabel && onConfirm ? (
-            <TouchableOpacity
-              style={[styles.confirmBtn, { backgroundColor: tone === 'danger' ? Colors.red : Colors.blue }]}
+            <Button
+              variant={tone === 'danger' ? 'danger' : 'primary'}
+              label={confirmLabel}
               onPress={onConfirm}
-            >
-              <Text style={styles.confirmText}>{confirmLabel}</Text>
-            </TouchableOpacity>
+              style={styles.confirmBtn}
+            />
           ) : null}
-          <TouchableOpacity style={styles.cancelBtn} onPress={onCancel}>
-            <Text style={styles.cancelText}>{cancelLabel}</Text>
-          </TouchableOpacity>
+          <Button variant="ghost" label={cancelLabel} onPress={onCancel} />
         </View>
       </View>
     </Modal>
@@ -58,14 +57,15 @@ export function ConfirmDialog({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.75)',
+    backgroundColor: Colors.overlay,
     justifyContent: 'center',
     alignItems: 'center',
     padding: Spacing.md,
   },
   sheet: {
     backgroundColor: Colors.surface,
-    borderRadius: 14,
+    borderRadius: Radius.lg,
+    maxWidth: 440,
     padding: Spacing.md,
     width: '100%',
     borderWidth: 1,
@@ -87,22 +87,6 @@ const styles = StyleSheet.create({
     color: Colors.yellow,
   },
   confirmBtn: {
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
     marginBottom: Spacing.xs,
-  },
-  confirmText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
-    fontWeight: '700',
-  },
-  cancelBtn: {
-    paddingVertical: 12,
-    alignItems: 'center',
-  },
-  cancelText: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
   },
 });

@@ -1,14 +1,12 @@
-import React, { useState, useMemo, useEffect } from 'react';
-import { useRouter } from 'expo-router';
+import React, { useState, useMemo, useEffect, useLayoutEffect, useCallback } from 'react';
+import { useRouter, useNavigation } from 'expo-router';
 import {
   View,
   Text,
   FlatList,
   TouchableOpacity,
   StyleSheet,
-  Modal,
   ScrollView,
-  TextInput,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useSessionStore, usePlayersStore, useConfigStore } from '../src/store';
@@ -16,19 +14,44 @@ import { useSessionGame } from '../src/hooks/useSessionGame';
 import { PlayerCard } from '../src/components/PlayerCard';
 import { TransactionModal } from '../src/components/TransactionModal';
 import { ConfirmDialog } from '../src/components/ConfirmDialog';
-import { formatDateTime, formatCurrency, parsePositiveAmount } from '../src/utils/currency';
+import { Button } from '../src/components/ui/Button';
+import { BottomSheet } from '../src/components/ui/BottomSheet';
+import { AmountPicker } from '../src/components/ui/AmountPicker';
+import { Avatar } from '../src/components/ui/Avatar';
+import { ChipLogo } from '../src/components/ui/ChipLogo';
+import { Icon, IconName } from '../src/components/ui/Icon';
+import { Toast, ToastData } from '../src/components/ui/Toast';
+import { formatCurrency } from '../src/utils/currency';
 import { validateZeroSum } from '../src/utils/balance';
 import { hapticSuccess } from '../src/utils/haptics';
-import { Colors, Spacing, FontSize } from '../src/theme';
+import { Colors, Spacing, FontSize, Radius, tabularNums } from '../src/theme';
 import { Player, BANCA_ID } from '../src/types';
 
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const formatElapsed = (s: number) => `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`;
 
+type SortMode = 'balance' | 'arrival';
+
+function StatChip({ icon, value, label, highlight }: { icon: IconName; value: string; label: string; highlight?: boolean }) {
+  return (
+    <View style={styles.statChip} accessibilityLabel={`${label}: ${value}`}>
+      <Icon name={icon} size={16} color={highlight ? Colors.accent : Colors.textSecondary} />
+      <View>
+        <Text style={[styles.statValue, tabularNums, highlight && { color: Colors.accent }]} numberOfLines={1}>
+          {value}
+        </Text>
+        <Text style={styles.statLabel}>{label}</Text>
+      </View>
+    </View>
+  );
+}
+
 export default function SessionScreen() {
   const router = useRouter();
+  const navigation = useNavigation();
   const {
-    session, startSession, markSessionEnding, addTransaction, buyFromBanca, returnToBanca, addPlayerToSession,
+    session, startSession, markSessionEnding, addTransaction, buyFromBanca, returnToBanca,
+    addPlayerToSession, removeTransaction,
   } = useSessionStore();
   const { players } = usePlayersStore();
   const currentConfig = useConfigStore((s) => s.config);
@@ -42,14 +65,16 @@ export default function SessionScreen() {
   const [confirmEndVisible, setConfirmEndVisible] = useState(false);
   const [addPlayerVisible, setAddPlayerVisible] = useState(false);
   const [addPlayerBuyIn, setAddPlayerBuyIn] = useState<{ id: string; name: string } | null>(null);
-  const [addPlayerAmountStr, setAddPlayerAmountStr] = useState('');
-  const [addPlayerError, setAddPlayerError] = useState('');
   const [elapsed, setElapsed] = useState(0);
+  const [sortMode, setSortMode] = useState<SortMode>('balance');
+  const [toast, setToast] = useState<(ToastData & { txId?: string }) | null>(null);
 
   const playerMap = useMemo(
     () => Object.fromEntries(players.map((p) => [p.id, p])) as Record<string, Player>,
     [players]
   );
+
+  const isActive = !!session?.isActive;
 
   useEffect(() => {
     if (!session?.isActive) { setElapsed(0); return; }
@@ -58,6 +83,44 @@ export default function SessionScreen() {
     const id = setInterval(tick, 1000);
     return () => clearInterval(id);
   }, [session?.id, session?.isActive]);
+
+  // "Terminar" va en el header, lejos del botón principal, para no tocarlo sin querer.
+  useLayoutEffect(() => {
+    navigation.setOptions({
+      headerRight: isActive
+        ? () => (
+          <TouchableOpacity
+            style={styles.headerEndBtn}
+            onPress={() => setConfirmEndVisible(true)}
+            accessibilityLabel="Terminar partida"
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Icon name="flag-checkered" size={18} color={Colors.red} />
+            <Text style={styles.headerEndText}>Terminar</Text>
+          </TouchableOpacity>
+        )
+        : undefined,
+    });
+  }, [navigation, isActive]);
+
+  // ---- Toast con "Deshacer" ----
+
+  const nameOf = useCallback(
+    (id: string) => (id === BANCA_ID ? 'la banca' : playerMap[id]?.alias || playerMap[id]?.name || '?'),
+    [playerMap]
+  );
+
+  /** Muestra el aviso del último movimiento. El store hace `set` síncrono, así que ya está en el estado. */
+  const showTxToast = (message: string) => {
+    const txs = useSessionStore.getState().session?.transactions ?? [];
+    const last = txs[txs.length - 1];
+    setToast({ key: last?.id ?? String(Date.now()), message, actionLabel: last ? 'Deshacer' : undefined, txId: last?.id });
+  };
+
+  const handleUndo = () => {
+    if (toast?.txId) removeTransaction(toast.txId);
+    setToast(null);
+  };
 
   // ---- Handlers ----
 
@@ -70,16 +133,19 @@ export default function SessionScreen() {
     addTransaction(fromId, toId, amount, note);
     hapticSuccess();
     setTxModalVisible(false);
+    showTxToast(`${nameOf(fromId)} le compró a ${nameOf(toId)} · ${formatCurrency(amount)}`);
   };
 
   const handleBuy = (playerId: string, amount: number) => {
     buyFromBanca(playerId, amount);
     hapticSuccess();
+    showTxToast(`${nameOf(playerId)} compró ${formatCurrency(amount)} a la banca`);
   };
 
   const handleReturn = (playerId: string, amount: number) => {
     returnToBanca(playerId, amount);
     hapticSuccess();
+    showTxToast(`${nameOf(playerId)} vendió ${formatCurrency(amount)} a la banca`);
   };
 
   const handleStartSession = async () => {
@@ -97,10 +163,12 @@ export default function SessionScreen() {
   };
 
   const confirmAddPlayer = async (amount: number) => {
-    const id = addPlayerBuyIn!.id;
+    const { id, name } = addPlayerBuyIn!;
     closeAddPlayer();
     await addPlayerToSession(id, amount);
     hapticSuccess();
+    // Sin "Deshacer": borrar el buy-in dejaría al jugador sentado sin fichas.
+    setToast({ key: `add-${id}-${Date.now()}`, message: `${name} se sumó con ${formatCurrency(amount)}` });
   };
 
   const togglePlayerSelect = (id: string) => {
@@ -112,119 +180,137 @@ export default function SessionScreen() {
     });
   };
 
+  const allSelected = players.length > 0 && selectedPlayerIds.size === players.length;
+  const toggleAll = () =>
+    setSelectedPlayerIds(allSelected ? new Set() : new Set(players.map((p) => p.id)));
+
   // ---- No active session ----
   if (!session || !session.isActive) {
     const canStart = selectedPlayerIds.size >= 2;
     return (
       <SafeAreaView style={styles.safe}>
         <View style={styles.empty}>
-          <Text style={styles.emptyIcon}>♠</Text>
+          <ChipLogo size={120} />
           <Text style={styles.emptyTitle}>Timba</Text>
 
           {session && !session.isActive ? (
             <>
               <Text style={styles.emptySubtitle}>Tenés una partida sin guardar</Text>
-              <TouchableOpacity
-                style={styles.startBtn}
+              <Button
+                icon="flag-checkered"
+                label="Ir a cerrar la partida"
                 onPress={() => router.push('/history?openChips=1')}
-              >
-                <Text style={styles.startBtnText}>Ir a cerrar la partida</Text>
-              </TouchableOpacity>
+                style={styles.emptyBtn}
+              />
+            </>
+          ) : players.length === 0 ? (
+            <>
+              <Text style={styles.emptySubtitle}>Para empezar, agregá a los jugadores</Text>
+              <Button
+                icon="account-plus"
+                label="Agregar jugadores"
+                onPress={() => router.push('/players')}
+                style={styles.emptyBtn}
+              />
             </>
           ) : (
             <>
               <Text style={styles.emptySubtitle}>No hay partida activa</Text>
-              <TouchableOpacity
-                style={styles.startBtn}
+              <Button
+                icon="cards-playing-spade"
+                label="Nueva Partida"
                 onPress={() => setSelectPlayersVisible(true)}
-              >
-                <Text style={styles.startBtnText}>Nueva Partida</Text>
-              </TouchableOpacity>
-              {players.length === 0 && (
-                <Text style={styles.hint}>
-                  Primero agrega jugadores en la tab "Jugadores"
-                </Text>
-              )}
+                style={styles.emptyBtn}
+              />
+              <Text style={styles.hint}>Buy-in: {formatCurrency(gameValue)} por jugador</Text>
             </>
           )}
         </View>
 
-        {/* Player selection modal */}
-        <Modal
+        <BottomSheet
           visible={selectPlayersVisible}
-          animationType="slide"
-          transparent
-          onRequestClose={() => setSelectPlayersVisible(false)}
+          onClose={() => setSelectPlayersVisible(false)}
+          title="Seleccionar jugadores"
+          subtitle={`${selectedPlayerIds.size} seleccionados (mínimo 2) · buy-in ${formatCurrency(gameValue)}`}
+          subtitleColor={!canStart && selectedPlayerIds.size > 0 ? Colors.yellow : undefined}
+          subtitleRight={
+            <TouchableOpacity onPress={toggleAll} hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}>
+              <Text style={styles.linkText}>{allSelected ? 'Ninguno' : 'Todos'}</Text>
+            </TouchableOpacity>
+          }
         >
-          <View style={styles.modalOverlay}>
-            <View style={styles.modalSheet}>
-              <Text style={styles.modalTitle}>Seleccionar Jugadores</Text>
-              <Text style={[styles.modalSubtitle, !canStart && selectedPlayerIds.size > 0 && { color: Colors.yellow }]}>
-                {selectedPlayerIds.size} seleccionados (mínimo 2) · buy-in {formatCurrency(gameValue)}
-              </Text>
-
-              <ScrollView style={{ maxHeight: 320, marginBottom: 16 }}>
-                {players.length === 0 ? (
-                  <Text style={styles.emptyList}>
-                    No hay jugadores. Agrégalos en la tab Jugadores.
+          <ScrollView style={styles.sheetList}>
+            {players.map((p) => {
+              const sel = selectedPlayerIds.has(p.id);
+              return (
+                <TouchableOpacity
+                  key={p.id}
+                  style={[styles.selectItem, sel && styles.selectItemActive]}
+                  onPress={() => togglePlayerSelect(p.id)}
+                  accessibilityRole="checkbox"
+                  accessibilityState={{ checked: sel }}
+                >
+                  <Avatar id={p.id} name={p.alias || p.name} size={32} />
+                  <Text style={styles.selectItemText} numberOfLines={1}>
+                    {p.name}{p.alias ? ` (${p.alias})` : ''}
                   </Text>
-                ) : (
-                  players.map((p) => {
-                    const sel = selectedPlayerIds.has(p.id);
-                    return (
-                      <TouchableOpacity
-                        key={p.id}
-                        style={[styles.selectItem, sel && styles.selectItemActive]}
-                        onPress={() => togglePlayerSelect(p.id)}
-                      >
-                        <Text style={styles.selectItemText}>
-                          {p.name}{p.alias ? ` (${p.alias})` : ''}
-                        </Text>
-                        {sel && <Text style={styles.checkmark}>✓</Text>}
-                      </TouchableOpacity>
-                    );
-                  })
-                )}
-              </ScrollView>
+                  <Icon
+                    name={sel ? 'check-circle' : 'circle-outline'}
+                    size={22}
+                    color={sel ? Colors.blue : Colors.border}
+                  />
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
 
-              <TouchableOpacity
-                style={[styles.startBtn, !canStart && styles.btnDisabled]}
-                onPress={handleStartSession}
-                disabled={!canStart}
-              >
-                <Text style={styles.startBtnText}>Comenzar Partida</Text>
-              </TouchableOpacity>
-              <TouchableOpacity
-                style={styles.cancelBtn}
-                onPress={() => setSelectPlayersVisible(false)}
-              >
-                <Text style={styles.cancelBtnText}>Cancelar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </Modal>
+          <Button
+            icon="cards-playing-spade"
+            label="Comenzar Partida"
+            onPress={handleStartSession}
+            disabled={!canStart}
+          />
+          <Button variant="ghost" label="Cancelar" onPress={() => setSelectPlayersVisible(false)} style={{ marginTop: Spacing.xs }} />
+        </BottomSheet>
       </SafeAreaView>
     );
   }
 
   // ---- Active session ----
   const sessionPlayers = session.players.filter((p) => p.playerId !== BANCA_ID);
+  const sortedPlayers = sortMode === 'balance'
+    ? [...sessionPlayers].sort((a, b) => b.balance - a.balance)
+    : sessionPlayers;
+  const maxBalance = Math.max(0, ...sessionPlayers.map((p) => p.balance));
+  const leaderId = maxBalance > 0 ? sessionPlayers.find((p) => p.balance === maxBalance)?.playerId : undefined;
+  const inPlay = session.players.find((p) => p.playerId === BANCA_ID)?.balance ?? 0;
   const playersNotInSession = players.filter((p) => !session.players.some((sp) => sp.playerId === p.id));
   const isBalanced = validateZeroSum(session.players);
 
   return (
     <SafeAreaView style={styles.safe}>
-      <View style={styles.sessionInfo}>
-        <Text style={styles.sessionInfoText}>
-          Inicio: {formatDateTime(session.startedAt)} · {formatElapsed(elapsed)}
-        </Text>
-        <Text style={styles.sessionInfoText}>
-          👤 {sessionPlayers.length} · 🔄 {session.transactions.length}
-        </Text>
+      <View style={styles.stats}>
+        <StatChip icon="timer-outline" value={formatElapsed(elapsed)} label="tiempo" />
+        <StatChip icon="account" value={String(sessionPlayers.length)} label="jugadores" />
+        <StatChip icon="swap-horizontal" value={String(session.transactions.length)} label="movs." />
+        <StatChip icon="poker-chip" value={formatCurrency(inPlay)} label="en mesa" highlight />
+      </View>
+
+      <View style={styles.listHeader}>
+        <Text style={styles.listHeaderText}>Jugadores</Text>
+        <TouchableOpacity
+          style={styles.sortBtn}
+          onPress={() => setSortMode((m) => (m === 'balance' ? 'arrival' : 'balance'))}
+          accessibilityLabel={`Ordenar por ${sortMode === 'balance' ? 'llegada' : 'saldo'}`}
+          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+        >
+          <Icon name="sort-descending" size={16} color={Colors.textSecondary} />
+          <Text style={styles.sortText}>{sortMode === 'balance' ? 'Por saldo' : 'Por llegada'}</Text>
+        </TouchableOpacity>
       </View>
 
       <FlatList
-        data={sessionPlayers}
+        data={sortedPlayers}
         keyExtractor={(sp) => sp.playerId}
         renderItem={({ item: sp }) => {
           // Fallback por si el jugador no existe (no debería: no se puede borrar
@@ -235,6 +321,7 @@ export default function SessionScreen() {
               player={player}
               sessionPlayer={sp}
               gameValue={gameValue}
+              isLeader={sp.playerId === leaderId}
               onPress={handleCardPress}
               onBuyFromBanca={handleBuy}
               onReturnToBanca={handleReturn}
@@ -248,84 +335,63 @@ export default function SessionScreen() {
       />
 
       <View style={styles.footer}>
-        <TouchableOpacity
-          style={styles.newTxBtn}
+        <Button
+          icon="plus"
+          label="Transacción"
           onPress={() => { setTxInitialFrom(undefined); setTxModalVisible(true); }}
-        >
-          <Text style={styles.newTxBtnText}>+ Transacción</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.addPlayerBtn} onPress={() => setAddPlayerVisible(true)}>
-          <Text style={styles.addPlayerBtnText}>👤+</Text>
-        </TouchableOpacity>
-        <TouchableOpacity style={styles.endBtn} onPress={() => setConfirmEndVisible(true)}>
-          <Text style={styles.endBtnText}>Terminar</Text>
-        </TouchableOpacity>
+          style={{ flex: 1 }}
+        />
+        <Button
+          variant="outline"
+          icon="account-plus"
+          onPress={() => setAddPlayerVisible(true)}
+          accessibilityLabel="Agregar jugador a la partida"
+          style={styles.iconBtn}
+        />
       </View>
 
-      <Modal visible={addPlayerVisible} transparent animationType="slide" onRequestClose={() => setAddPlayerVisible(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Agregar jugador</Text>
-            <Text style={styles.modalSubtitle}>Elegí quién se suma a la partida</Text>
-            <ScrollView style={{ maxHeight: 320, marginBottom: 16 }}>
-              {playersNotInSession.length === 0 ? (
-                <Text style={styles.emptyList}>Todos los jugadores ya están en la partida</Text>
-              ) : (
-                playersNotInSession.map((p) => (
-                  <TouchableOpacity
-                    key={p.id}
-                    style={styles.selectItem}
-                    onPress={() => {
-                      setAddPlayerBuyIn({ id: p.id, name: p.alias || p.name });
-                      setAddPlayerAmountStr('');
-                      setAddPlayerError('');
-                    }}
-                  >
-                    <Text style={styles.selectItemText}>{p.name}{p.alias ? ` (${p.alias})` : ''}</Text>
-                  </TouchableOpacity>
-                ))
-              )}
-            </ScrollView>
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setAddPlayerVisible(false)}>
-              <Text style={styles.cancelBtnText}>Cancelar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <Toast toast={toast} onAction={handleUndo} onHide={() => setToast(null)} />
 
-      <Modal visible={!!addPlayerBuyIn} transparent animationType="slide" onRequestClose={() => setAddPlayerBuyIn(null)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>Buy-in — {addPlayerBuyIn?.name}</Text>
-            <TouchableOpacity style={styles.startBtn} onPress={() => confirmAddPlayer(gameValue)}>
-              <Text style={styles.startBtnText}>1 juego ({formatCurrency(gameValue)})</Text>
-            </TouchableOpacity>
-            <Text style={[styles.modalSubtitle, { textAlign: 'center', marginTop: 16, marginBottom: 8 }]}>— o monto libre —</Text>
-            <TextInput
-              style={[styles.addPlayerInput, addPlayerError ? { borderColor: Colors.red } : null]}
-              value={addPlayerAmountStr}
-              onChangeText={(v) => { setAddPlayerAmountStr(v); setAddPlayerError(''); }}
-              keyboardType="decimal-pad"
-              placeholder={`Monto $ (1j = ${formatCurrency(gameValue)})`}
-              placeholderTextColor={Colors.textSecondary}
-            />
-            {addPlayerError ? <Text style={styles.errorText}>{addPlayerError}</Text> : null}
-            <TouchableOpacity
-              style={[styles.startBtn, { backgroundColor: Colors.surfaceRaised, borderWidth: 1, borderColor: Colors.blue }]}
-              onPress={() => {
-                const val = parsePositiveAmount(addPlayerAmountStr);
-                if (val === null) { setAddPlayerError('Ingresá un monto mayor a 0'); return; }
-                confirmAddPlayer(val);
-              }}
-            >
-              <Text style={[styles.startBtnText, { color: Colors.blue }]}>Confirmar monto</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setAddPlayerBuyIn(null)}>
-              <Text style={styles.cancelBtnText}>Volver</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <BottomSheet
+        visible={addPlayerVisible && !addPlayerBuyIn}
+        onClose={closeAddPlayer}
+        title="Agregar jugador"
+        subtitle="Elegí quién se suma a la partida"
+      >
+        <ScrollView style={styles.sheetList}>
+          {playersNotInSession.length === 0 ? (
+            <Text style={styles.emptyList}>Todos los jugadores ya están en la partida</Text>
+          ) : (
+            playersNotInSession.map((p) => (
+              <TouchableOpacity
+                key={p.id}
+                style={styles.selectItem}
+                onPress={() => setAddPlayerBuyIn({ id: p.id, name: p.alias || p.name })}
+              >
+                <Avatar id={p.id} name={p.alias || p.name} size={32} />
+                <Text style={styles.selectItemText} numberOfLines={1}>
+                  {p.name}{p.alias ? ` (${p.alias})` : ''}
+                </Text>
+                <Icon name="plus" size={20} color={Colors.blue} />
+              </TouchableOpacity>
+            ))
+          )}
+        </ScrollView>
+        <Button variant="ghost" label="Cancelar" onPress={closeAddPlayer} />
+      </BottomSheet>
+
+      <BottomSheet
+        visible={!!addPlayerBuyIn}
+        onClose={() => setAddPlayerBuyIn(null)}
+        title={`Buy-in — ${addPlayerBuyIn?.name ?? ''}`}
+      >
+        <AmountPicker
+          gameValue={gameValue}
+          onConfirm={confirmAddPlayer}
+          onCancel={() => setAddPlayerBuyIn(null)}
+          cancelLabel="Volver"
+        />
+      </BottomSheet>
 
       <TransactionModal
         visible={txModalVisible}
@@ -375,21 +441,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     padding: Spacing.xl,
   },
-  emptyIcon: {
-    fontSize: 72,
-    marginBottom: Spacing.md,
-  },
   emptyTitle: {
     color: Colors.text,
     fontSize: 36,
     fontWeight: '800',
     letterSpacing: 2,
+    marginTop: Spacing.lg,
   },
   emptySubtitle: {
     color: Colors.textSecondary,
     fontSize: FontSize.md,
     marginTop: Spacing.sm,
     marginBottom: Spacing.xl,
+    textAlign: 'center',
+  },
+  emptyBtn: {
+    alignSelf: 'stretch',
   },
   hint: {
     color: Colors.textSecondary,
@@ -400,48 +467,82 @@ const styles = StyleSheet.create({
   emptyList: {
     color: Colors.textSecondary,
     textAlign: 'center',
-    marginTop: Spacing.xl,
+    marginVertical: Spacing.xl,
     fontSize: FontSize.sm,
   },
-  startBtn: {
-    backgroundColor: Colors.blue,
-    borderRadius: 10,
-    paddingHorizontal: 32,
-    paddingVertical: 14,
-    alignItems: 'center',
-  },
-  btnDisabled: {
-    opacity: 0.4,
-  },
-  startBtnText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
+  linkText: {
+    color: Colors.blue,
+    fontSize: FontSize.sm,
     fontWeight: '700',
   },
-  cancelBtn: {
-    marginTop: 10,
-    paddingVertical: 12,
+  headerEndBtn: {
+    flexDirection: 'row',
     alignItems: 'center',
+    gap: 6,
+    marginRight: Spacing.md,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: Radius.sm + 2,
+    borderWidth: 1,
+    borderColor: Colors.redBorder,
+    backgroundColor: Colors.redMuted,
   },
-  cancelBtnText: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-  },
-  errorText: {
+  headerEndText: {
     color: Colors.red,
-    fontSize: FontSize.xs,
-    marginTop: -4,
-    marginBottom: Spacing.sm,
+    fontSize: FontSize.sm,
+    fontWeight: '700',
   },
-  sessionInfo: {
+  stats: {
+    flexDirection: 'row',
+    gap: 6,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.sm,
+  },
+  statChip: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: Radius.md,
+    paddingHorizontal: 8,
+    paddingVertical: 8,
+  },
+  statValue: {
+    color: Colors.text,
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+  },
+  statLabel: {
+    color: Colors.textSecondary,
+    fontSize: 10,
+  },
+  listHeader: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    alignItems: 'center',
     paddingHorizontal: Spacing.md,
-    marginBottom: Spacing.sm,
+    paddingTop: Spacing.md,
+    paddingBottom: Spacing.xs,
   },
-  sessionInfoText: {
+  listHeaderText: {
     color: Colors.textSecondary,
-    fontSize: FontSize.sm,
+    fontSize: FontSize.xs,
+    fontWeight: '600',
+    letterSpacing: 1,
+    textTransform: 'uppercase',
+  },
+  sortBtn: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+  },
+  sortText: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.xs,
+    fontWeight: '600',
   },
   footer: {
     flexDirection: 'row',
@@ -449,104 +550,36 @@ const styles = StyleSheet.create({
     gap: 10,
     borderTopWidth: 1,
     borderTopColor: Colors.border,
+    backgroundColor: Colors.background,
   },
-  newTxBtn: {
-    flex: 2,
-    backgroundColor: Colors.blue,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
+  iconBtn: {
+    width: 56,
+    paddingHorizontal: 0,
   },
-  newTxBtnText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
-    fontWeight: '700',
-  },
-  addPlayerBtn: {
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: 10,
-    paddingVertical: 14,
-    paddingHorizontal: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    borderWidth: 1,
-    borderColor: Colors.blue,
-  },
-  addPlayerBtnText: {
-    fontSize: FontSize.md,
-    fontWeight: '700',
-  },
-  endBtn: {
-    flex: 1,
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: Colors.red,
-  },
-  endBtnText: {
-    color: Colors.red,
-    fontSize: FontSize.md,
-    fontWeight: '600',
-  },
-  addPlayerInput: {
-    backgroundColor: Colors.surfaceRaised,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    borderRadius: 8,
-    color: Colors.text,
-    fontSize: FontSize.lg,
-    paddingHorizontal: Spacing.sm,
-    paddingVertical: 10,
-    marginBottom: Spacing.sm,
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
-  modalSheet: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    padding: Spacing.md,
-    paddingBottom: 32,
-  },
-  modalTitle: {
-    color: Colors.text,
-    fontSize: FontSize.lg,
-    fontWeight: '700',
-    marginBottom: 4,
-  },
-  modalSubtitle: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
+  sheetList: {
+    maxHeight: 320,
     marginBottom: Spacing.md,
   },
   selectItem: {
     flexDirection: 'row',
-    justifyContent: 'space-between',
     alignItems: 'center',
+    gap: 12,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
-    padding: 14,
+    borderRadius: Radius.sm + 2,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
     marginBottom: Spacing.xs,
   },
   selectItemActive: {
     borderColor: Colors.blue,
-    backgroundColor: '#0d1f36',
+    backgroundColor: Colors.blueMuted,
   },
   selectItemText: {
+    flex: 1,
     color: Colors.text,
     fontSize: FontSize.md,
     fontWeight: '500',
-  },
-  checkmark: {
-    color: Colors.blue,
-    fontSize: FontSize.lg,
-    fontWeight: '700',
   },
 });

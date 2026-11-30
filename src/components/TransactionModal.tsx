@@ -1,18 +1,18 @@
 import React, { useState, useCallback, useEffect } from 'react';
 import {
-  Modal,
   View,
   Text,
   TextInput,
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  KeyboardAvoidingView,
-  Platform,
 } from 'react-native';
 import { Player, SessionPlayer } from '../types';
 import { formatCurrency, parsePositiveAmount } from '../utils/currency';
-import { Colors, Spacing, FontSize } from '../theme';
+import { Colors, Spacing, FontSize, Radius, tabularNums } from '../theme';
+import { BottomSheet } from './ui/BottomSheet';
+import { Button } from './ui/Button';
+import { Avatar } from './ui/Avatar';
 
 interface TransactionModalProps {
   visible: boolean;
@@ -99,24 +99,7 @@ export function TransactionModal({
   };
 
   return (
-    <Modal
-      visible={visible}
-      animationType="slide"
-      transparent
-      onRequestClose={handleClose}
-    >
-      <KeyboardAvoidingView
-        style={styles.overlay}
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-      >
-        <View style={styles.sheet}>
-          <View style={styles.header}>
-            <Text style={styles.title}>{title}</Text>
-            <TouchableOpacity onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
-              <Text style={styles.closeBtn}>✕</Text>
-            </TouchableOpacity>
-          </View>
-
+    <BottomSheet visible={visible} onClose={handleClose} title={title}>
           <ScrollView showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
             {/* TO selector — vendedor arriba */}
             <Text style={styles.sectionLabel}>VENDE (cancela deuda)</Text>
@@ -124,20 +107,15 @@ export function TransactionModal({
               {players.map((sp) => {
                 const p = playerMap[sp.playerId];
                 if (!p) return null;
-                const selected = toId === sp.playerId;
                 return (
-                  <TouchableOpacity
+                  <PlayerChip
                     key={sp.playerId}
-                    style={[styles.playerChip, selected && styles.playerChipToSelected]}
+                    player={p}
+                    sessionPlayer={sp}
+                    selected={toId === sp.playerId}
+                    selectedStyle={styles.playerChipToSelected}
                     onPress={() => setToId(sp.playerId)}
-                  >
-                    <Text style={[styles.playerChipText, selected && styles.playerChipTextSelected]}>
-                      {p.alias || p.name}
-                    </Text>
-                    <Text style={[styles.playerChipBalance, { color: sp.balance >= 0 ? Colors.green : Colors.red }]}>
-                      {formatCurrency(sp.balance)}
-                    </Text>
-                  </TouchableOpacity>
+                  />
                 );
               })}
             </ScrollView>
@@ -148,20 +126,15 @@ export function TransactionModal({
               {players.map((sp) => {
                 const p = playerMap[sp.playerId];
                 if (!p) return null;
-                const selected = fromId === sp.playerId;
                 return (
-                  <TouchableOpacity
+                  <PlayerChip
                     key={sp.playerId}
-                    style={[styles.playerChip, selected && styles.playerChipFromSelected]}
+                    player={p}
+                    sessionPlayer={sp}
+                    selected={fromId === sp.playerId}
+                    selectedStyle={styles.playerChipFromSelected}
                     onPress={() => setFromId(sp.playerId)}
-                  >
-                    <Text style={[styles.playerChipText, selected && styles.playerChipTextSelected]}>
-                      {p.alias || p.name}
-                    </Text>
-                    <Text style={[styles.playerChipBalance, { color: sp.balance >= 0 ? Colors.green : Colors.red }]}>
-                      {formatCurrency(sp.balance)}
-                    </Text>
-                  </TouchableOpacity>
+                  />
                 );
               })}
             </ScrollView>
@@ -222,53 +195,57 @@ export function TransactionModal({
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
             {/* Confirm */}
-            <TouchableOpacity
-              style={[styles.confirmBtn, confirmed && styles.confirmBtnDone]}
+            <Button
+              icon={confirmed ? 'check-circle' : 'swap-horizontal'}
+              label={confirmed ? 'Registrado' : 'Registrar Transacción'}
               onPress={handleConfirm}
-            >
-              <Text style={styles.confirmBtnText}>
-                {confirmed ? '✓ Registrado' : 'Registrar Transacción'}
-              </Text>
-            </TouchableOpacity>
-
-            <View style={{ height: 24 }} />
+              style={[styles.confirmBtn, confirmed && styles.confirmBtnDone]}
+            />
           </ScrollView>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+    </BottomSheet>
+  );
+}
+
+function PlayerChip({
+  player,
+  sessionPlayer,
+  selected,
+  selectedStyle,
+  onPress,
+}: {
+  player: Player;
+  sessionPlayer: SessionPlayer;
+  selected: boolean;
+  selectedStyle: object;
+  onPress: () => void;
+}) {
+  const name = player.alias || player.name;
+  return (
+    <TouchableOpacity
+      style={[styles.playerChip, selected && selectedStyle]}
+      onPress={onPress}
+      accessibilityState={{ selected }}
+    >
+      <Avatar id={player.id} name={name} size={28} />
+      <View>
+        <Text style={[styles.playerChipText, selected && styles.playerChipTextSelected]} numberOfLines={1}>
+          {name}
+        </Text>
+        <Text
+          style={[
+            styles.playerChipBalance,
+            tabularNums,
+            { color: sessionPlayer.balance >= 0 ? Colors.green : Colors.red },
+          ]}
+        >
+          {formatCurrency(sessionPlayer.balance)}
+        </Text>
+      </View>
+    </TouchableOpacity>
   );
 }
 
 const styles = StyleSheet.create({
-  overlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
-  sheet: {
-    backgroundColor: Colors.surface,
-    borderTopLeftRadius: 18,
-    borderTopRightRadius: 18,
-    maxHeight: '90%',
-    paddingTop: 16,
-    paddingHorizontal: Spacing.md,
-  },
-  header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
-  },
-  title: {
-    color: Colors.text,
-    fontSize: FontSize.lg,
-    fontWeight: '700',
-  },
-  closeBtn: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.lg,
-    padding: 4,
-  },
   sectionLabel: {
     color: Colors.textSecondary,
     fontSize: FontSize.xs,
@@ -281,22 +258,24 @@ const styles = StyleSheet.create({
     marginBottom: 4,
   },
   playerChip: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
     borderColor: Colors.border,
-    borderRadius: 8,
-    paddingHorizontal: 12,
+    borderRadius: Radius.md,
+    paddingHorizontal: 10,
     paddingVertical: 8,
     marginRight: 8,
-    alignItems: 'center',
   },
   playerChipFromSelected: {
     borderColor: Colors.red,
-    backgroundColor: '#3a1a1a',
+    backgroundColor: Colors.redMuted,
   },
   playerChipToSelected: {
     borderColor: Colors.green,
-    backgroundColor: '#1a3a1a',
+    backgroundColor: Colors.greenMuted,
   },
   playerChipText: {
     color: Colors.textSecondary,
@@ -367,19 +346,12 @@ const styles = StyleSheet.create({
     marginLeft: 52,
   },
   confirmBtn: {
-    backgroundColor: Colors.blue,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
     marginTop: 20,
-  },
-  confirmBtnText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
-    fontWeight: '700',
+    marginBottom: Spacing.sm,
   },
   confirmBtnDone: {
     backgroundColor: Colors.green,
+    borderColor: Colors.green,
   },
   errorText: {
     color: Colors.red,
