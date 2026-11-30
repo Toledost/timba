@@ -70,7 +70,7 @@ export function PlayerCard({
       >
         <Animated.View style={[styles.card, { backgroundColor: cardBg, borderLeftColor: balanceColor }]}>
           <View>
-            <Avatar id={player.id} name={player.alias || player.name} size={44} />
+            <Avatar id={player.id} name={player.alias || player.name} size={36} />
             {isLeader ? (
               <View style={styles.crown}>
                 <Icon name="crown" size={14} color={Colors.accent} />
@@ -137,10 +137,10 @@ const styles = StyleSheet.create({
     marginHorizontal: Spacing.md,
     marginVertical: Spacing.xs,
     paddingHorizontal: 12,
-    paddingVertical: 12,
+    paddingVertical: 8,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 12,
+    gap: 10,
   },
   crown: {
     position: 'absolute',
@@ -155,10 +155,9 @@ const styles = StyleSheet.create({
     color: Colors.text,
     fontSize: FontSize.md,
     fontWeight: '600',
-    marginBottom: 2,
   },
   balance: { fontSize: FontSize.xl, fontWeight: '800' },
-  games: { fontSize: FontSize.sm, marginTop: 2 },
+  games: { fontSize: FontSize.xs },
   buttons: { gap: 6 },
-  btn: { minWidth: 104 },
+  btn: { minWidth: 96, minHeight: 32, paddingVertical: 0 },
 });

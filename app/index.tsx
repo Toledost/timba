@@ -292,7 +292,6 @@ export default function SessionScreen() {
       <View style={styles.stats}>
         <StatChip icon="timer-outline" value={formatElapsed(elapsed)} label="tiempo" />
         <StatChip icon="account" value={String(sessionPlayers.length)} label="jugadores" />
-        <StatChip icon="swap-horizontal" value={String(session.transactions.length)} label="movs." />
         <StatChip icon="poker-chip" value={formatCurrency(inPlay)} label="en mesa" highlight />
       </View>
 
