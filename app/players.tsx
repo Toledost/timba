@@ -9,7 +9,6 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  ScrollView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { usePlayersStore, useHistoryStore, useSessionStore } from '../src/store';
@@ -17,105 +16,39 @@ import { Player } from '../src/types';
 import { Colors, Spacing, FontSize } from '../src/theme';
 import { formatDateTime, formatCurrency } from '../src/utils/currency';
 import { computeRanking } from '../src/utils/ranking';
+import { RankingCard } from '../src/components/RankingCard';
+import { PlayerStatsModal } from '../src/components/PlayerStatsModal';
+import { ConfirmDialog } from '../src/components/ConfirmDialog';
 
 export default function PlayersScreen() {
   const { players, addPlayer, updatePlayer, deletePlayer } = usePlayersStore();
   const { archivedSessions } = useHistoryStore();
-  const { session } = useSessionStore();
+  const session = useSessionStore((s) => s.session);
 
   const [modalVisible, setModalVisible] = useState(false);
   const [editingPlayer, setEditingPlayer] = useState<Player | null>(null);
   const [nameInput, setNameInput] = useState('');
   const [aliasInput, setAliasInput] = useState('');
-  const [deleteTarget, setDeleteTarget] = useState<Player | null>(null);
   const [nameError, setNameError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<Player | null>(null);
   const [statsPlayer, setStatsPlayer] = useState<Player | null>(null);
-  const [rankingOpen, setRankingOpen] = useState(true);
 
   const ranking = useMemo(() => {
     const byId = Object.fromEntries(players.map((p) => [p.id, p]));
     return computeRanking(archivedSessions, (id) => byId[id]?.alias || byId[id]?.name);
   }, [archivedSessions, players]);
 
-  const renderRanking = () => {
-    if (ranking.length === 0) return null;
-    return (
-      <View style={styles.rankingCard}>
-        <TouchableOpacity style={styles.rankingHeader} onPress={() => setRankingOpen((v) => !v)} activeOpacity={0.7}>
-          <Text style={styles.rankingTitle}>🏆 Ranking</Text>
-          <Text style={styles.rankingChevron}>{rankingOpen ? '▲' : '▼'}</Text>
-        </TouchableOpacity>
-        {rankingOpen && (
-          <>
-            <View style={[styles.rankingRow, styles.rankingHeadRow]}>
-              <Text style={[styles.rankPos, styles.rankHead]}>#</Text>
-              <Text style={[styles.rankName, styles.rankHead]}>Jugador</Text>
-              <Text style={[styles.rankNum, styles.rankHead]}>PJ</Text>
-              <Text style={[styles.rankNum, styles.rankHead]}>G</Text>
-              <Text style={[styles.rankMoney, styles.rankHead]}>Prom.</Text>
-              <Text style={[styles.rankMoney, styles.rankHead]}>Total</Text>
-            </View>
-            {ranking.map((r, i) => {
-              const color = (n: number) => (n > 0 ? Colors.green : n < 0 ? Colors.red : Colors.textSecondary);
-              const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
-              return (
-                <View key={r.playerId} style={styles.rankingRow}>
-                  <Text style={styles.rankPos}>{medal}</Text>
-                  <Text style={styles.rankName} numberOfLines={1}>{r.name}</Text>
-                  <Text style={styles.rankNum}>{r.games}</Text>
-                  <Text style={styles.rankNum}>{r.wins}</Text>
-                  <Text style={[styles.rankMoney, { color: color(r.average) }]} numberOfLines={1}>
-                    {r.average > 0 ? '+' : ''}{formatCurrency(Math.round(r.average))}
-                  </Text>
-                  <Text style={[styles.rankMoney, styles.rankTotal, { color: color(r.total) }]} numberOfLines={1}>
-                    {r.total > 0 ? '+' : ''}{formatCurrency(r.total)}
-                  </Text>
-                </View>
-              );
-            })}
-            <Text style={styles.rankLegend}>PJ: partidas jugadas · G: partidas ganadas</Text>
-          </>
-        )}
-      </View>
-    );
-  };
+  const rankingById = useMemo(() => new Map(ranking.map((r) => [r.playerId, r])), [ranking]);
 
-  const playerStats = useMemo(() => {
-    if (!statsPlayer) return null;
-    const sessions = archivedSessions
-      .filter((as) => as.playerResults.some((pr) => pr.playerId === statsPlayer.id))
-      .sort((a, b) => b.startedAt - a.startedAt);
-
-    const totalNet = sessions.reduce((sum, as) => {
-      const pr = as.playerResults.find((r) => r.playerId === statsPlayer.id);
-      return sum + (pr?.netResult ?? 0);
-    }, 0);
-
-    const results = sessions.map((as) => as.playerResults.find((r) => r.playerId === statsPlayer.id)!);
-    const best = results.length > 0 ? results.reduce((a, b) => (a.netResult > b.netResult ? a : b)) : null;
-    const worst = results.length > 0 ? results.reduce((a, b) => (a.netResult < b.netResult ? a : b)) : null;
-    const wins = results.filter((r) => r.netResult > 0).length;
-    const losses = results.filter((r) => r.netResult < 0).length;
-    const totalWon = results.reduce((s, r) => s + (r.netResult > 0 ? r.netResult : 0), 0);
-    const totalLost = results.reduce((s, r) => s + (r.netResult < 0 ? Math.abs(r.netResult) : 0), 0);
-
-    // racha actual
-    let streak = 0;
-    let streakType: 'win' | 'loss' | null = null;
-    for (const r of results) {
-      const type = r.netResult > 0 ? 'win' : r.netResult < 0 ? 'loss' : null;
-      if (streak === 0 && type) { streak = 1; streakType = type; }
-      else if (type === streakType) streak++;
-      else break;
-    }
-
-    return { sessions, totalNet, best, worst, wins, losses, totalWon, totalLost, streak, streakType };
-  }, [statsPlayer, archivedSessions]);
+  // Incluye la partida que se está cerrando (no solo la activa): borrar a
+  // alguien con saldo en la partida haría desaparecer su saldo de la Mesa.
+  const isInSession = (id: string) => !!session?.players.some((sp) => sp.playerId === id);
 
   const openAdd = () => {
     setEditingPlayer(null);
     setNameInput('');
     setAliasInput('');
+    setNameError('');
     setModalVisible(true);
   };
 
@@ -123,6 +56,7 @@ export default function PlayersScreen() {
     setEditingPlayer(p);
     setNameInput(p.name);
     setAliasInput(p.alias ?? '');
+    setNameError('');
     setModalVisible(true);
   };
 
@@ -131,7 +65,6 @@ export default function PlayersScreen() {
       setNameError('El nombre es requerido');
       return;
     }
-    setNameError('');
     if (editingPlayer) {
       await updatePlayer(editingPlayer.id, nameInput.trim(), aliasInput.trim() || undefined);
     } else {
@@ -140,67 +73,49 @@ export default function PlayersScreen() {
     setModalVisible(false);
   };
 
-  const isInActiveSession = (id: string) =>
-    !!session?.isActive && session.players.some((sp) => sp.playerId === id);
-
-  const handleDelete = (p: Player) => {
-    if (isInActiveSession(p.id)) return;
-    setDeleteTarget(p);
-  };
-
   const renderPlayer = ({ item }: { item: Player }) => {
-    const sessionsWithPlayer = archivedSessions.filter((as) =>
-      as.playerResults.some((pr) => pr.playerId === item.id)
-    );
-    const totalNet = sessionsWithPlayer.reduce((sum, as) => {
-      const pr = as.playerResults.find((r) => r.playerId === item.id);
-      return sum + (pr?.netResult ?? 0);
-    }, 0);
-    const hasStats = sessionsWithPlayer.length > 0;
-
+    const stats = rankingById.get(item.id);
+    const locked = isInSession(item.id);
     return (
-    <View style={styles.playerRow}>
-      <TouchableOpacity style={styles.playerInfo} onPress={() => setStatsPlayer(item)}>
-        <Text style={styles.playerName}>{item.name}</Text>
-        {item.alias ? (
-          <Text style={styles.playerAlias}>{item.alias}</Text>
-        ) : null}
-        <Text style={styles.playerDate}>
-          Creado: {formatDateTime(item.createdAt)}
-        </Text>
-        {hasStats && (
-          <View style={styles.statsRow}>
-            <Text style={[
-              styles.statNet,
-              totalNet > 0 ? { color: Colors.green } : totalNet < 0 ? { color: Colors.red } : { color: Colors.textSecondary },
-            ]}>
-              {totalNet > 0 ? '+' : ''}{formatCurrency(totalNet)}
-            </Text>
-            <Text style={styles.statGames}>
-              {' · '}{sessionsWithPlayer.length} partida{sessionsWithPlayer.length !== 1 ? 's' : ''}
-            </Text>
-          </View>
-        )}
-      </TouchableOpacity>
-      <View style={styles.playerActions}>
-        <TouchableOpacity
-          style={styles.editBtn}
-          onPress={() => openEdit(item)}
-          hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
-        >
-          <Text style={styles.editBtnText}>Editar</Text>
+      <View style={styles.playerRow}>
+        <TouchableOpacity style={styles.playerInfo} onPress={() => setStatsPlayer(item)}>
+          <Text style={styles.playerName}>{item.name}</Text>
+          {item.alias ? <Text style={styles.playerAlias}>{item.alias}</Text> : null}
+          <Text style={styles.playerDate}>Creado: {formatDateTime(item.createdAt)}</Text>
+          {stats && (
+            <View style={styles.statsRow}>
+              <Text style={[
+                styles.statNet,
+                { color: stats.total > 0 ? Colors.green : stats.total < 0 ? Colors.red : Colors.textSecondary },
+              ]}>
+                {stats.total > 0 ? '+' : ''}{formatCurrency(stats.total)}
+              </Text>
+              <Text style={styles.statGames}>
+                {' · '}{stats.games} partida{stats.games !== 1 ? 's' : ''}
+              </Text>
+            </View>
+          )}
         </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.deleteBtn, isInActiveSession(item.id) && styles.deleteBtnDisabled]}
-          onPress={() => handleDelete(item)}
-          hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
-          disabled={isInActiveSession(item.id)}
-        >
-          <Text style={styles.deleteBtnText}>✕</Text>
-        </TouchableOpacity>
+        <View style={styles.playerActions}>
+          <TouchableOpacity
+            style={styles.editBtn}
+            onPress={() => openEdit(item)}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 4 }}
+          >
+            <Text style={styles.editBtnText}>Editar</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[styles.deleteBtn, locked && styles.deleteBtnDisabled]}
+            onPress={() => setDeleteTarget(item)}
+            hitSlop={{ top: 8, bottom: 8, left: 4, right: 8 }}
+            disabled={locked}
+            accessibilityLabel={locked ? 'No se puede eliminar: está en la partida' : 'Eliminar jugador'}
+          >
+            <Text style={styles.deleteBtnText}>✕</Text>
+          </TouchableOpacity>
+        </View>
       </View>
-    </View>
-  );
+    );
   };
 
   return (
@@ -213,15 +128,13 @@ export default function PlayersScreen() {
           <View style={styles.empty}>
             <Text style={styles.emptyIcon}>👤</Text>
             <Text style={styles.emptyTitle}>Sin jugadores</Text>
-            <Text style={styles.emptySubtitle}>
-              Agrega jugadores para usarlos en las partidas
-            </Text>
+            <Text style={styles.emptySubtitle}>Agrega jugadores para usarlos en las partidas</Text>
           </View>
         }
         contentContainerStyle={{ paddingBottom: 100 }}
         ListHeaderComponent={
           <>
-            {renderRanking()}
+            <RankingCard ranking={ranking} />
             <Text style={styles.countLabel}>
               {players.length} jugador{players.length !== 1 ? 'es' : ''}
             </Text>
@@ -234,20 +147,13 @@ export default function PlayersScreen() {
       </TouchableOpacity>
 
       {/* Add / Edit Modal */}
-      <Modal
-        visible={modalVisible}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setModalVisible(false)}
-      >
+      <Modal visible={modalVisible} animationType="slide" transparent onRequestClose={() => setModalVisible(false)}>
         <KeyboardAvoidingView
           style={styles.modalOverlay}
           behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         >
           <View style={styles.modalSheet}>
-            <Text style={styles.modalTitle}>
-              {editingPlayer ? 'Editar Jugador' : 'Nuevo Jugador'}
-            </Text>
+            <Text style={styles.modalTitle}>{editingPlayer ? 'Editar Jugador' : 'Nuevo Jugador'}</Text>
 
             <Text style={styles.inputLabel}>Nombre *</Text>
             <TextInput
@@ -274,170 +180,37 @@ export default function PlayersScreen() {
             />
 
             <TouchableOpacity style={styles.saveBtn} onPress={handleSave}>
-              <Text style={styles.saveBtnText}>
-                {editingPlayer ? 'Guardar Cambios' : 'Agregar Jugador'}
-              </Text>
+              <Text style={styles.saveBtnText}>{editingPlayer ? 'Guardar Cambios' : 'Agregar Jugador'}</Text>
             </TouchableOpacity>
 
-            <TouchableOpacity
-              style={styles.cancelBtn}
-              onPress={() => setModalVisible(false)}
-            >
+            <TouchableOpacity style={styles.cancelBtn} onPress={() => setModalVisible(false)}>
               <Text style={styles.cancelBtnText}>Cancelar</Text>
             </TouchableOpacity>
           </View>
         </KeyboardAvoidingView>
       </Modal>
 
-      <Modal visible={!!statsPlayer} transparent animationType="slide" onRequestClose={() => setStatsPlayer(null)}>
-        <View style={styles.deleteOverlay}>
-          <View style={[styles.deleteSheet, { maxHeight: '85%' }]}>
-            {statsPlayer && playerStats && (
-              <>
-                <Text style={styles.modalTitle}>
-                  {statsPlayer.alias ?? statsPlayer.name}
-                  {statsPlayer.alias ? <Text style={{ color: Colors.textSecondary, fontSize: FontSize.sm }}> ({statsPlayer.name})</Text> : ''}
-                </Text>
+      <PlayerStatsModal
+        player={statsPlayer}
+        archivedSessions={archivedSessions}
+        onEdit={openEdit}
+        onClose={() => setStatsPlayer(null)}
+      />
 
-                {/* Resumen de partidas */}
-                {(() => {
-                  const { totalWon, totalLost, wins, losses, sessions } = playerStats;
-                  const totalVolume = totalWon + totalLost;
-                  const pctWin = totalVolume > 0 ? (totalWon / totalVolume) * 100 : 0;
-                  const pctLoss = totalVolume > 0 ? (totalLost / totalVolume) * 100 : 0;
-                  const even = sessions.length - wins - losses;
-                  return (
-                    <View style={styles.winBarSection}>
-                      <View style={styles.winBarRow}>
-                        <Text style={styles.winBarLabel}>
-                          <Text style={{ color: Colors.green }}>{wins} positivas</Text>
-                          {even > 0 ? <Text style={{ color: Colors.textSecondary }}>  ·  {even} neutras</Text> : null}
-                          <Text style={{ color: Colors.red }}>  ·  {losses} negativas</Text>
-                          <Text style={{ color: Colors.textSecondary }}>  ({sessions.length} partidas)</Text>
-                        </Text>
-                      </View>
-                      <View style={styles.winBar}>
-                        {pctWin > 0 && (
-                          <View style={[styles.winBarSegment, { flex: pctWin, backgroundColor: Colors.green }]} />
-                        )}
-                        {pctLoss > 0 && (
-                          <View style={[styles.winBarSegment, { flex: pctLoss, backgroundColor: Colors.red }]} />
-                        )}
-                        {totalVolume === 0 && (
-                          <View style={[styles.winBarSegment, { flex: 1, backgroundColor: Colors.border }]} />
-                        )}
-                      </View>
-                      {totalVolume > 0 && (
-                        <View style={styles.winBarPctRow}>
-                          <Text style={[styles.winBarPct, { color: Colors.green }]}>{Math.round(pctWin)}% ganado</Text>
-                          <Text style={[styles.winBarPct, { color: Colors.red }]}>{Math.round(pctLoss)}% perdido</Text>
-                        </View>
-                      )}
-                    </View>
-                  );
-                })()}
-
-                {/* Total neto */}
-                <View style={[styles.totalRow, playerStats.totalNet > 0 ? styles.totalPos : playerStats.totalNet < 0 ? styles.totalNeg : styles.totalZero]}>
-                  <Text style={styles.totalLabel}>Resultado total</Text>
-                  <Text style={[styles.totalVal, { color: playerStats.totalNet > 0 ? Colors.green : playerStats.totalNet < 0 ? Colors.red : Colors.textSecondary }]}>
-                    {playerStats.totalNet > 0 ? '+' : ''}{formatCurrency(playerStats.totalNet)}
-                  </Text>
-                </View>
-
-                {/* Mejor / Peor */}
-                {playerStats.best && (
-                  <View style={styles.extremesRow}>
-                    <View style={styles.extremeChip}>
-                      <Text style={styles.statChipLbl}>Mejor partida</Text>
-                      <Text style={[styles.statChipVal, { color: playerStats.best.netResult >= 0 ? Colors.green : Colors.red }]}>
-                        {playerStats.best.netResult > 0 ? '+' : ''}{formatCurrency(playerStats.best.netResult)}
-                      </Text>
-                    </View>
-                    <View style={styles.extremeChip}>
-                      <Text style={styles.statChipLbl}>Peor partida</Text>
-                      <Text style={[styles.statChipVal, { color: Colors.red }]}>
-                        {formatCurrency(playerStats.worst?.netResult ?? 0)}
-                      </Text>
-                    </View>
-                  </View>
-                )}
-
-                {/* Racha */}
-                {playerStats.streak > 0 && (
-                  <View style={[styles.streakRow, { borderColor: playerStats.streakType === 'win' ? Colors.green : Colors.red }]}>
-                    <Text style={{ color: playerStats.streakType === 'win' ? Colors.green : Colors.red, fontWeight: '700', fontSize: FontSize.sm }}>
-                      {playerStats.streakType === 'win' ? '🔥' : '❄️'} Racha de {playerStats.streak} {playerStats.streakType === 'win' ? 'cierres positivos' : 'cierres negativos'}
-                    </Text>
-                  </View>
-                )}
-
-                {/* Historial */}
-                <Text style={[styles.statChipLbl, { marginTop: Spacing.md, marginBottom: Spacing.xs }]}>HISTORIAL</Text>
-                <ScrollView style={{ maxHeight: 200 }}>
-                  {playerStats.sessions.map((as) => {
-                    const pr = as.playerResults.find((r) => r.playerId === statsPlayer.id)!;
-                    return (
-                      <View key={as.id} style={styles.historyRow}>
-                        <Text style={styles.historyDate}>{formatDateTime(as.startedAt)}</Text>
-                        <Text style={[styles.historyNet, pr.netResult > 0 ? { color: Colors.green } : pr.netResult < 0 ? { color: Colors.red } : { color: Colors.textSecondary }]}>
-                          {pr.netResult > 0 ? '+' : ''}{formatCurrency(pr.netResult)}
-                        </Text>
-                      </View>
-                    );
-                  })}
-                </ScrollView>
-              </>
-            )}
-            {statsPlayer && playerStats && playerStats.sessions.length === 0 && (
-              <Text style={{ color: Colors.textSecondary, fontSize: FontSize.sm, textAlign: 'center', marginVertical: Spacing.md, marginTop: Spacing.sm }}>
-                Sin partidas registradas aún
-              </Text>
-            )}
-            {statsPlayer && !playerStats && (
-              <Text style={{ color: Colors.textSecondary, fontSize: FontSize.sm, textAlign: 'center', marginVertical: Spacing.md }}>
-                Sin partidas registradas aún
-              </Text>
-            )}
-            <View style={{ flexDirection: 'row', gap: 8, marginTop: Spacing.md }}>
-              <TouchableOpacity style={[styles.deleteConfirmBtn, { flex: 1, backgroundColor: Colors.surfaceRaised, borderWidth: 1, borderColor: Colors.border }]}
-                onPress={() => { setStatsPlayer(null); openEdit(statsPlayer!); }}>
-                <Text style={[styles.deleteConfirmText, { color: Colors.text }]}>Editar</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={[styles.deleteConfirmBtn, { flex: 2, backgroundColor: Colors.blue }]} onPress={() => setStatsPlayer(null)}>
-                <Text style={styles.deleteConfirmText}>Cerrar</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
-
-      <Modal visible={!!deleteTarget} transparent animationType="fade" onRequestClose={() => setDeleteTarget(null)}>
-        <View style={styles.deleteOverlay}>
-          <View style={styles.deleteSheet}>
-            <Text style={styles.deleteTitle}>¿Eliminar jugador?</Text>
-            <Text style={styles.deleteSubtitle}>{deleteTarget?.name} será eliminado permanentemente.</Text>
-            <TouchableOpacity
-              style={styles.deleteConfirmBtn}
-              onPress={() => { deletePlayer(deleteTarget!.id); setDeleteTarget(null); }}
-            >
-              <Text style={styles.deleteConfirmText}>Eliminar</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={styles.cancelBtn} onPress={() => setDeleteTarget(null)}>
-              <Text style={styles.cancelBtnText}>Cancelar</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      <ConfirmDialog
+        visible={!!deleteTarget}
+        title="¿Eliminar jugador?"
+        message={`${deleteTarget?.name ?? ''} será eliminado permanentemente. Sus partidas anteriores se conservan en el historial.`}
+        confirmLabel="Eliminar"
+        onConfirm={() => { deletePlayer(deleteTarget!.id); setDeleteTarget(null); }}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  safe: {
-    flex: 1,
-    backgroundColor: Colors.background,
-  },
+  safe: { flex: 1, backgroundColor: Colors.background },
   countLabel: {
     color: Colors.textSecondary,
     fontSize: FontSize.xs,
@@ -459,29 +232,14 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
     padding: Spacing.md,
   },
-  playerInfo: {
-    flex: 1,
-  },
-  playerName: {
-    color: Colors.text,
-    fontSize: FontSize.md,
-    fontWeight: '600',
-  },
-  playerAlias: {
-    color: Colors.blue,
-    fontSize: FontSize.sm,
-    marginTop: 2,
-  },
-  playerDate: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-    marginTop: 4,
-  },
-  playerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
+  playerInfo: { flex: 1 },
+  playerName: { color: Colors.text, fontSize: FontSize.md, fontWeight: '600' },
+  playerAlias: { color: Colors.blue, fontSize: FontSize.sm, marginTop: 2 },
+  playerDate: { color: Colors.textSecondary, fontSize: FontSize.xs, marginTop: 4 },
+  statsRow: { flexDirection: 'row', alignItems: 'center', marginTop: 4 },
+  statNet: { fontSize: FontSize.xs, fontWeight: '700' },
+  statGames: { color: Colors.textSecondary, fontSize: FontSize.xs },
+  playerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   editBtn: {
     backgroundColor: Colors.surfaceRaised,
     borderWidth: 1,
@@ -490,10 +248,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 10,
     paddingVertical: 6,
   },
-  editBtnText: {
-    color: Colors.text,
-    fontSize: FontSize.sm,
-  },
+  editBtnText: { color: Colors.text, fontSize: FontSize.sm },
   deleteBtn: {
     backgroundColor: '#3a1a1a',
     borderWidth: 1,
@@ -504,37 +259,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  deleteBtnDisabled: {
-    borderColor: Colors.border,
-    backgroundColor: Colors.surfaceRaised,
-    opacity: 0.4,
-  },
-  deleteBtnText: {
-    color: Colors.red,
-    fontSize: FontSize.sm,
-    fontWeight: '700',
-  },
-  empty: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginTop: 80,
-    padding: Spacing.xl,
-  },
-  emptyIcon: {
-    fontSize: 56,
-    marginBottom: Spacing.md,
-  },
-  emptyTitle: {
-    color: Colors.text,
-    fontSize: FontSize.xl,
-    fontWeight: '700',
-  },
-  emptySubtitle: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-    textAlign: 'center',
-    marginTop: Spacing.sm,
-  },
+  deleteBtnDisabled: { borderColor: Colors.border, backgroundColor: Colors.surfaceRaised, opacity: 0.4 },
+  deleteBtnText: { color: Colors.red, fontSize: FontSize.sm, fontWeight: '700' },
+  empty: { alignItems: 'center', justifyContent: 'center', marginTop: 80, padding: Spacing.xl },
+  emptyIcon: { fontSize: 56, marginBottom: Spacing.md },
+  emptyTitle: { color: Colors.text, fontSize: FontSize.xl, fontWeight: '700' },
+  emptySubtitle: { color: Colors.textSecondary, fontSize: FontSize.sm, textAlign: 'center', marginTop: Spacing.sm },
   fab: {
     position: 'absolute',
     bottom: 24,
@@ -545,16 +275,8 @@ const styles = StyleSheet.create({
     paddingVertical: 14,
     alignItems: 'center',
   },
-  fabText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
-    fontWeight: '700',
-  },
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'flex-end',
-  },
+  fabText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(0,0,0,0.7)', justifyContent: 'flex-end' },
   modalSheet: {
     backgroundColor: Colors.surface,
     borderTopLeftRadius: 18,
@@ -562,12 +284,7 @@ const styles = StyleSheet.create({
     padding: Spacing.md,
     paddingBottom: 36,
   },
-  modalTitle: {
-    color: Colors.text,
-    fontSize: FontSize.lg,
-    fontWeight: '700',
-    marginBottom: Spacing.md,
-  },
+  modalTitle: { color: Colors.text, fontSize: FontSize.lg, fontWeight: '700', marginBottom: Spacing.md },
   inputLabel: {
     color: Colors.textSecondary,
     fontSize: FontSize.xs,
@@ -587,6 +304,8 @@ const styles = StyleSheet.create({
     paddingVertical: 11,
     marginBottom: Spacing.md,
   },
+  inputError: { borderColor: Colors.red },
+  errorText: { color: Colors.red, fontSize: FontSize.xs, marginTop: -8, marginBottom: Spacing.sm },
   saveBtn: {
     backgroundColor: Colors.blue,
     borderRadius: 10,
@@ -594,271 +313,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     marginTop: Spacing.sm,
   },
-  saveBtnText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
-    fontWeight: '700',
-  },
-  cancelBtn: {
-    paddingVertical: 12,
-    alignItems: 'center',
-    marginTop: 6,
-  },
-  cancelBtnText: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-  },
-  statsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  statNet: {
-    fontSize: FontSize.xs,
-    fontWeight: '700',
-  },
-  statGames: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-  },
-  statChipsRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: Spacing.md,
-  },
-  statChip: {
-    flex: 1,
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.sm,
-    alignItems: 'center',
-  },
-  statChipVal: {
-    color: Colors.text,
-    fontSize: FontSize.lg,
-    fontWeight: '800',
-  },
-  statChipLbl: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-    fontWeight: '600',
-    letterSpacing: 0.5,
-    textTransform: 'uppercase',
-    marginTop: 2,
-  },
-  totalRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    borderRadius: 8,
-    padding: Spacing.md,
-    marginBottom: Spacing.sm,
-    borderWidth: 1,
-  },
-  totalPos: {
-    backgroundColor: '#0d2b15',
-    borderColor: Colors.green,
-  },
-  totalNeg: {
-    backgroundColor: '#2b1010',
-    borderColor: Colors.red,
-  },
-  totalZero: {
-    backgroundColor: Colors.surfaceRaised,
-    borderColor: Colors.border,
-  },
-  totalLabel: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-    fontWeight: '600',
-  },
-  totalVal: {
-    fontSize: FontSize.xl,
-    fontWeight: '800',
-  },
-  extremesRow: {
-    flexDirection: 'row',
-    gap: 8,
-    marginBottom: Spacing.sm,
-  },
-  extremeChip: {
-    flex: 1,
-    backgroundColor: Colors.surfaceRaised,
-    borderRadius: 8,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    padding: Spacing.sm,
-    alignItems: 'center',
-  },
-  streakRow: {
-    borderRadius: 8,
-    borderWidth: 1,
-    padding: Spacing.sm,
-    alignItems: 'center',
-    marginBottom: Spacing.sm,
-  },
-  historyRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: 7,
-    borderBottomWidth: 1,
-    borderBottomColor: Colors.border,
-  },
-  historyDate: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-  },
-  historyNet: {
-    fontSize: FontSize.sm,
-    fontWeight: '700',
-  },
-  inputError: {
-    borderColor: Colors.red,
-  },
-  errorText: {
-    color: Colors.red,
-    fontSize: FontSize.xs,
-    marginTop: -8,
-    marginBottom: Spacing.sm,
-  },
-  deleteOverlay: {
-    flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'center',
-    padding: Spacing.md,
-  },
-  deleteSheet: {
-    backgroundColor: Colors.surface,
-    borderRadius: 14,
-    padding: Spacing.md,
-    borderWidth: 1,
-    borderColor: Colors.border,
-  },
-  deleteTitle: {
-    color: Colors.text,
-    fontSize: FontSize.lg,
-    fontWeight: '700',
-    marginBottom: 6,
-  },
-  deleteSubtitle: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-    marginBottom: Spacing.md,
-  },
-  deleteConfirmBtn: {
-    backgroundColor: Colors.red,
-    borderRadius: 10,
-    paddingVertical: 13,
-    alignItems: 'center',
-    marginBottom: Spacing.xs,
-  },
-  deleteConfirmText: {
-    color: Colors.white,
-    fontSize: FontSize.md,
-    fontWeight: '700',
-  },
-  winBarSection: {
-    marginBottom: Spacing.sm,
-  },
-  winBarRow: {
-    marginBottom: Spacing.xs,
-  },
-  winBarLabel: {
-    fontSize: FontSize.xs,
-  },
-  winBar: {
-    flexDirection: 'row',
-    height: 10,
-    borderRadius: 5,
-    overflow: 'hidden',
-    backgroundColor: Colors.border,
-  },
-  winBarSegment: {
-    height: 10,
-  },
-  winBarPctRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    marginTop: 3,
-  },
-  winBarPct: {
-    fontSize: FontSize.xs,
-    fontWeight: '700',
-  },
-  rankingCard: {
-    backgroundColor: Colors.surface,
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: Colors.border,
-    marginHorizontal: Spacing.md,
-    marginTop: Spacing.md,
-    paddingHorizontal: Spacing.md,
-    paddingBottom: Spacing.sm,
-  },
-  rankingHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    paddingVertical: Spacing.md,
-  },
-  rankingTitle: {
-    color: Colors.text,
-    fontSize: FontSize.md,
-    fontWeight: '700',
-  },
-  rankingChevron: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-  },
-  rankingRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 6,
-    borderTopWidth: 1,
-    borderTopColor: Colors.border,
-  },
-  rankingHeadRow: {
-    borderTopWidth: 0,
-    paddingTop: 0,
-  },
-  rankHead: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-    fontWeight: '700',
-  },
-  rankPos: {
-    width: 28,
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-    fontWeight: '700',
-  },
-  rankName: {
-    flex: 1,
-    color: Colors.text,
-    fontSize: FontSize.sm,
-    fontWeight: '600',
-  },
-  rankNum: {
-    width: 28,
-    textAlign: 'center',
-    color: Colors.textSecondary,
-    fontSize: FontSize.sm,
-  },
-  rankMoney: {
-    width: 74,
-    textAlign: 'right',
-    fontSize: FontSize.xs,
-  },
-  rankTotal: {
-    fontSize: FontSize.sm,
-    fontWeight: '700',
-  },
-  rankLegend: {
-    color: Colors.textSecondary,
-    fontSize: FontSize.xs,
-    marginTop: Spacing.xs,
-  },
+  saveBtnText: { color: Colors.white, fontSize: FontSize.md, fontWeight: '700' },
+  cancelBtn: { paddingVertical: 12, alignItems: 'center', marginTop: 6 },
+  cancelBtnText: { color: Colors.textSecondary, fontSize: FontSize.sm },
 });

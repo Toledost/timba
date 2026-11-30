@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput, Alert } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, Modal, TextInput } from 'react-native';
 import { Player, SessionPlayer } from '../types';
-import { formatCurrency, formatGames } from '../utils/currency';
+import { formatCurrency, formatGames, parsePositiveAmount } from '../utils/currency';
 import { Colors, Spacing, FontSize } from '../theme';
 
 interface PlayerCardProps {
@@ -30,10 +30,12 @@ export function PlayerCard({
   const [bancaModal, setBancaModal] = useState(false);
   const [bancaType, setBancaType] = useState<'buy' | 'return'>('buy');
   const [amountStr, setAmountStr] = useState('');
+  const [amountError, setAmountError] = useState('');
 
   const openBanca = (type: 'buy' | 'return') => {
     setBancaType(type);
     setAmountStr('');
+    setAmountError('');
     setBancaModal(true);
   };
 
@@ -44,9 +46,9 @@ export function PlayerCard({
   };
 
   const handleBancaAmount = () => {
-    const val = parseFloat(amountStr.replace(',', '.'));
-    if (isNaN(val) || val <= 0) {
-      Alert.alert('Monto inválido', 'Ingresá un monto mayor a 0');
+    const val = parsePositiveAmount(amountStr);
+    if (val === null) {
+      setAmountError('Ingresá un monto mayor a 0');
       return;
     }
     if (bancaType === 'buy') onBuyFromBanca(sessionPlayer.playerId, val);
@@ -102,15 +104,16 @@ export function PlayerCard({
             <Text style={styles.orLabel}>— o monto libre —</Text>
 
             <TextInput
-              style={styles.input}
+              style={[styles.input, amountError ? { borderColor: Colors.red } : null]}
               placeholder="Monto $"
               placeholderTextColor={Colors.textSecondary}
               value={amountStr}
-              onChangeText={setAmountStr}
+              onChangeText={(v) => { setAmountStr(v); setAmountError(''); }}
               keyboardType="decimal-pad"
               returnKeyType="done"
               onSubmitEditing={handleBancaAmount}
             />
+            {amountError ? <Text style={styles.errorText}>{amountError}</Text> : null}
 
             <TouchableOpacity
               style={[styles.confirmBtn, { backgroundColor: bancaType === 'buy' ? '#3a1a1a' : '#1a3a1a' }]}
@@ -208,6 +211,7 @@ const styles = StyleSheet.create({
     marginBottom: Spacing.xs,
   },
   confirmBtnText: { fontSize: FontSize.md, fontWeight: '700' },
+  errorText: { color: Colors.red, fontSize: FontSize.xs, marginTop: -4, marginBottom: Spacing.sm },
   cancelBtn: { paddingVertical: 12, alignItems: 'center' },
   cancelBtnText: { color: Colors.textSecondary, fontSize: FontSize.sm },
 });

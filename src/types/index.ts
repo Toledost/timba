@@ -37,6 +37,12 @@ export interface Session {
   players: SessionPlayer[];
   transactions: Transaction[];
   isActive: boolean;
+  /**
+   * Config del juego congelada al empezar la partida: cambiar la config
+   * a mitad de partida no altera el valor del juego de esta sesión.
+   * Opcional porque las sesiones guardadas por versiones viejas no la tienen.
+   */
+  config?: GameConfig;
 }
 
 export interface ArchivedSession {
@@ -55,6 +61,8 @@ export interface ArchivedSession {
   biggestLoser?: { name: string; amount: number };
   totalInPlay?: number;
   durationMs?: number;
+  /** Movimientos de la partida (desde v3; las partidas viejas no los tienen). */
+  transactions?: Transaction[];
 }
 
 // Schema versions for migration

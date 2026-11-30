@@ -9,10 +9,9 @@ import {
   StyleSheet,
   KeyboardAvoidingView,
   Platform,
-  Alert,
 } from 'react-native';
 import { Player, SessionPlayer } from '../types';
-import { formatCurrency } from '../utils/currency';
+import { formatCurrency, parsePositiveAmount } from '../utils/currency';
 import { Colors, Spacing, FontSize } from '../theme';
 
 interface TransactionModalProps {
@@ -22,6 +21,10 @@ interface TransactionModalProps {
   gameValue: number;
   initialFromId?: string;
   initialToId?: string;
+  /** Al editar un movimiento: monto en $ y nota originales. */
+  initialAmount?: number;
+  initialNote?: string;
+  title?: string;
   onClose: () => void;
   onConfirm: (fromId: string, toId: string, amount: number, note?: string) => void;
 }
@@ -33,6 +36,9 @@ export function TransactionModal({
   gameValue,
   initialFromId,
   initialToId,
+  initialAmount,
+  initialNote,
+  title = 'Nueva Transacción',
   onClose,
   onConfirm,
 }: TransactionModalProps) {
@@ -42,6 +48,7 @@ export function TransactionModal({
   const [note, setNote] = useState<string>('');
   const [useGames, setUseGames] = useState(true);
   const [confirmed, setConfirmed] = useState(false);
+  const [error, setError] = useState('');
 
   useEffect(() => {
     if (!confirmed) return;
@@ -49,13 +56,24 @@ export function TransactionModal({
     return () => clearTimeout(t);
   }, [confirmed]);
 
+  // Al abrir, el formulario arranca con los valores iniciales (tarjeta tocada
+  // o movimiento a editar). Antes solo se tomaban al montar el componente.
   const reset = useCallback(() => {
     setFromId(initialFromId ?? '');
     setToId(initialToId ?? '');
-    setAmountStr('1');
-    setNote('');
-    setUseGames(true);
-  }, [initialFromId, initialToId]);
+    setAmountStr(initialAmount !== undefined ? String(initialAmount).replace('.', ',') : '1');
+    setNote(initialNote ?? '');
+    setUseGames(initialAmount === undefined);
+    setError('');
+  }, [initialFromId, initialToId, initialAmount, initialNote]);
+
+  useEffect(() => {
+    if (visible) reset();
+  }, [visible, reset]);
+
+  useEffect(() => {
+    setError('');
+  }, [fromId, toId, amountStr, useGames]);
 
   const handleClose = () => {
     reset();
@@ -63,35 +81,17 @@ export function TransactionModal({
   };
 
   const handleConfirm = () => {
-    if (!fromId) {
-      Alert.alert('Error', 'Selecciona quién paga');
-      return;
-    }
-    if (!toId) {
-      Alert.alert('Error', 'Selecciona quién recibe');
-      return;
-    }
-    if (fromId === toId) {
-      Alert.alert('Error', 'El origen y destino no pueden ser el mismo jugador');
-      return;
-    }
+    if (!toId) return setError('Elegí quién vende');
+    if (!fromId) return setError('Elegí quién compra');
+    if (fromId === toId) return setError('Quien compra y quien vende no pueden ser el mismo jugador');
 
-    let amount: number;
-    if (useGames) {
-      const games = parseFloat(amountStr);
-      if (isNaN(games) || games <= 0) {
-        Alert.alert('Error', 'Ingresa un número de juegos válido');
-        return;
-      }
-      amount = games * gameValue;
-    } else {
-      amount = parseFloat(amountStr);
-      if (isNaN(amount) || amount <= 0) {
-        Alert.alert('Error', 'Ingresa un monto válido');
-        return;
-      }
+    const value = parsePositiveAmount(amountStr);
+    if (value === null) {
+      return setError(useGames ? 'Ingresá un número de juegos mayor a 0' : 'Ingresá un monto mayor a 0');
     }
+    const amount = useGames ? value * gameValue : value;
 
+    setError('');
     onConfirm(fromId, toId, amount, note.trim() || undefined);
     setConfirmed(true);
     setAmountStr('1');
@@ -111,7 +111,7 @@ export function TransactionModal({
       >
         <View style={styles.sheet}>
           <View style={styles.header}>
-            <Text style={styles.title}>{initialToId ? 'Vender juego' : 'Nueva Transacción'}</Text>
+            <Text style={styles.title}>{title}</Text>
             <TouchableOpacity onPress={handleClose} hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}>
               <Text style={styles.closeBtn}>✕</Text>
             </TouchableOpacity>
@@ -199,15 +199,14 @@ export function TransactionModal({
                 placeholderTextColor={Colors.textSecondary}
               />
             </View>
-            {amountStr !== '' && !isNaN(parseFloat(amountStr)) && (
-              <Text style={styles.amountPreview}>
-                = {formatCurrency(
-                  useGames
-                    ? parseFloat(amountStr) * gameValue
-                    : parseFloat(amountStr)
-                )}
-              </Text>
-            )}
+            {(() => {
+              const value = parsePositiveAmount(amountStr);
+              return value === null ? null : (
+                <Text style={styles.amountPreview}>
+                  = {formatCurrency(useGames ? value * gameValue : value)}
+                </Text>
+              );
+            })()}
 
             {/* Note */}
             <Text style={styles.sectionLabel}>NOTA (opcional)</Text>
@@ -219,6 +218,8 @@ export function TransactionModal({
               placeholderTextColor={Colors.textSecondary}
               maxLength={80}
             />
+
+            {error ? <Text style={styles.errorText}>{error}</Text> : null}
 
             {/* Confirm */}
             <TouchableOpacity
@@ -379,5 +380,12 @@ const styles = StyleSheet.create({
   },
   confirmBtnDone: {
     backgroundColor: Colors.green,
+  },
+  errorText: {
+    color: Colors.red,
+    fontSize: FontSize.sm,
+    marginTop: 16,
+    marginBottom: -8,
+    textAlign: 'center',
   },
 });

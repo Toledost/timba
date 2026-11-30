@@ -1,4 +1,40 @@
-import { computeSettlements, roundUpToTenth, Settlement } from '../balance';
+import {
+  computeBalances,
+  computeSettlements,
+  roundUpToTenth,
+  Settlement,
+  validateZeroSum,
+} from '../balance';
+import { Transaction } from '../../types';
+
+const tx = (fromPlayerId: string, toPlayerId: string, amount: number): Transaction => ({
+  id: `${fromPlayerId}-${toPlayerId}-${amount}`,
+  timestamp: 0,
+  fromPlayerId,
+  toPlayerId,
+  amount,
+});
+const players = (...ids: string[]) => ids.map((playerId) => ({ playerId, balance: 0 }));
+
+describe('computeBalances', () => {
+  it('recalcula desde cero sin drift de coma flotante', () => {
+    const result = computeBalances(players('a', 'b'), [tx('a', 'b', 0.1), tx('a', 'b', 0.2), tx('b', 'a', 0.3)]);
+    expect(result).toEqual([
+      { playerId: 'a', balance: 0 },
+      { playerId: 'b', balance: 0 },
+    ]);
+  });
+
+  it('ignora saldos previos y jugadores que no están', () => {
+    const result = computeBalances([{ playerId: 'a', balance: 999 }], [tx('a', 'x', 5)]);
+    expect(result).toEqual([{ playerId: 'a', balance: -5 }]);
+  });
+
+  it('muchas transacciones con centavos siguen sumando cero', () => {
+    const txs = Array.from({ length: 500 }, (_, i) => tx(i % 2 ? 'a' : 'b', i % 3 ? 'c' : 'a', 0.07 * (i + 1)));
+    expect(validateZeroSum(computeBalances(players('a', 'b', 'c'), txs))).toBe(true);
+  });
+});
 
 const nets = (o: Record<string, number>) => Object.entries(o).map(([id, net]) => ({ id, net }));
 
@@ -93,6 +129,13 @@ describe('computeSettlements', () => {
       { from: 'a', to: 'b', amount: 10.7 },
       { from: 'a', to: 'c', amount: 10.4 },
     ]);
+  });
+
+  it('el que más debe le paga primero al que más cobra', () => {
+    const result = computeSettlements(nets({ chico: -100, grande: -900, c1: 200, c2: 800 }));
+    expect(result[0]).toEqual({ from: 'grande', to: 'c2', amount: 800 });
+    expect(settledBalances(result)).toEqual({ chico: -100, grande: -900, c1: 200, c2: 800 });
+    expect(result).toHaveLength(3);
   });
 
   it('el redondeo agrega como mucho 0.1 por pago', () => {

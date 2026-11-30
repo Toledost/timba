@@ -49,6 +49,22 @@ Default multiplier: ×10 → **$4,550 per game**
 4. Transaction pushed to `session.transactions`
 5. Undo reverses the last transaction and pops it from the array
 
+Los saldos **siempre se recalculan desde las transacciones** (`computeBalances`, en centavos enteros) — nunca sumar/restar a mano sobre `balance`. En los stores (session, history, players), toda mutación pasa por `commit()`, que hace `set` síncrono antes de persistir con `createPersister` (`src/store/persist.ts`, cola de escrituras) para que acciones seguidas no se pisen.
+
+Las operaciones de varios pasos van en **un solo commit**: `startSession(ids, { config, buyIn })` y `addPlayerToSession(id, buyIn)` registran los buy-ins junto con la sesión/jugador.
+
+### Config congelada por partida
+`Session.config` guarda la config al empezar. En pantallas usar `useSessionGame()` (`src/hooks`) para obtener `config`/`gameValue`: devuelve la de la partida si existe, o la actual si no. No usar `useConfigStore().gameValue` dentro de una partida.
+
+### Jugadores en partida
+No se puede borrar un jugador que está en `session.players` (activa o cerrándose); `deletePlayer` lo ignora.
+
+### Historial
+`ArchivedSession.transactions` guarda los movimientos de la partida (las partidas viejas no los tienen: es opcional).
+
+### Formato
+`src/utils/currency.ts` formatea en español a mano (`$4.550`, `10,5`, `30 nov 14:05`), sin `toLocaleString`, para que sea igual en Hermes, web y tests. Para leer montos tipeados usar `parsePositiveAmount` (acepta coma o punto).
+
 ### Pagos a realizar (settlements)
 - Se calculan con `computeSettlements` (`src/utils/balance.ts`) a partir de los saldos netos; las partidas archivadas los recalculan desde `playerResults`.
 - Cada monto se redondea **hacia arriba** a 1 decimal (`roundUpToTenth`: 10.33 → 10.4). Nunca hacia abajo: quien cobra no puede recibir menos de lo que le corresponde.
@@ -107,4 +123,6 @@ npm test             # Jest (jest-expo) — tests en src/utils/__tests__
 - **SafeAreaView**: Always import from `react-native-safe-area-context`, not `react-native`.
 - **Keyboard avoidance**: Use `KeyboardAvoidingView` with `behavior="padding"` on iOS and `"height"` on Android in modals.
 - **AsyncStorage is async**: All store mutation actions are `async`; always `await` them in effects or handlers that chain operations.
-- **Alert.alert no funciona en web**: Usar Modal propio para confirmaciones, no `Alert.alert`.
+- **Alert.alert no funciona en web**: Usar `ConfirmDialog` (`src/components`) para confirmaciones y texto de error en línea para validaciones, no `Alert.alert`.
+- **Vibración**: `hapticSuccess()` (`src/utils/haptics.ts`, usa `expo-haptics`; no hace nada en web).
+- **Splash**: `_layout.tsx` mantiene el splash hasta que cargan todos los stores.
