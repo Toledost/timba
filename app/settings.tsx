@@ -3,6 +3,7 @@ import { ScrollView, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useConfigStore } from '../src/store';
 import { GameConfigForm } from '../src/components/GameConfigForm';
+import { BackupSection } from '../src/components/BackupSection';
 import { Colors } from '../src/theme';
 
 export default function SettingsScreen() {
@@ -20,6 +21,7 @@ export default function SettingsScreen() {
           onRemoveDenomination={removeDenomination}
           onReset={resetConfig}
         />
+        <BackupSection />
       </ScrollView>
     </SafeAreaView>
   );

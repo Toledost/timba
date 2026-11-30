@@ -47,7 +47,11 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
           isLoaded: true,
         });
       } else {
-        set({ isLoaded: true });
+        set({
+          config: DEFAULT_CONFIG,
+          gameValue: computeGameValue(DEFAULT_CONFIG.denominations, DEFAULT_CONFIG.multiplier),
+          isLoaded: true,
+        });
       }
     } catch {
       set({ isLoaded: true });

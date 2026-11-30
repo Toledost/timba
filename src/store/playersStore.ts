@@ -29,7 +29,7 @@ export const usePlayersStore = create<PlayersState>((set, get) => ({
         const players: Player[] = JSON.parse(raw);
         set({ players, isLoaded: true });
       } else {
-        set({ isLoaded: true });
+        set({ players: [], isLoaded: true });
       }
     } catch {
       set({ isLoaded: true });

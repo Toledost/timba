@@ -58,7 +58,7 @@ export const useSessionStore = create<SessionState>((set, get) => ({
         const session: Session = JSON.parse(raw);
         set({ session, isLoaded: true });
       } else {
-        set({ isLoaded: true });
+        set({ session: null, isLoaded: true });
       }
     } catch {
       set({ isLoaded: true });

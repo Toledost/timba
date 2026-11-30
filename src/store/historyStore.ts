@@ -67,7 +67,7 @@ export const useHistoryStore = create<HistoryState>((set, get) => ({
         set({ archivedSessions, isLoaded: true });
       } else {
         await AsyncStorage.setItem(HISTORY_VERSION_KEY, String(CURRENT_VERSION));
-        set({ isLoaded: true });
+        set({ archivedSessions: [], isLoaded: true });
       }
     } catch {
       set({ isLoaded: true });

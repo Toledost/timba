@@ -10,6 +10,8 @@ import {
 import * as Clipboard from 'expo-clipboard';
 import { SessionPlayer, GameConfig, BANCA_ID, Session, Player } from '../types';
 import { formatCurrency } from '../utils/currency';
+import { buildTricountCsv, shareTricountCsv } from '../utils/tricount';
+import { computeSettlements } from '../utils/balance';
 import { Colors, Spacing, FontSize } from '../theme';
 
 interface Props {
@@ -131,22 +133,10 @@ export function ChipCountSection({ sessionId, sessionPlayers, allPlayers, player
     [humanPlayers, allPlayers, playerTotals]
   );
 
-  const settlements = useMemo(() => {
-    if (!anyFilled) return [];
-    const d = nets.filter((t) => t.net < 0).map((t) => ({ id: t.id, bal: -t.net }));
-    const c = nets.filter((t) => t.net > 0).map((t) => ({ id: t.id, bal: t.net }));
-    const result: { from: string; to: string; amount: number }[] = [];
-    let i = 0, j = 0;
-    while (i < d.length && j < c.length) {
-      const amount = Math.min(d[i].bal, c[j].bal);
-      result.push({ from: d[i].id, to: c[j].id, amount });
-      d[i].bal -= amount;
-      c[j].bal -= amount;
-      if (d[i].bal < 0.01) i++;
-      if (c[j].bal < 0.01) j++;
-    }
-    return result;
-  }, [anyFilled, nets]);
+  const settlements = useMemo(
+    () => (anyFilled ? computeSettlements(nets) : []),
+    [anyFilled, nets]
+  );
 
   return (
     <View style={styles.body}>
@@ -249,6 +239,24 @@ export function ChipCountSection({ sessionId, sessionPlayers, allPlayers, player
             <View style={[styles.settlementsSection, { borderTopWidth: 0 }]}>
               <View style={styles.settlementsTitleRow}>
                 <Text style={styles.settlementsTitle}>PAGOS A REALIZAR</Text>
+                <View style={{ flexDirection: 'row', gap: Spacing.sm }}>
+                <TouchableOpacity
+                  onPress={async () => {
+                    const csv = buildTricountCsv(
+                      settlements,
+                      humanPlayers.map((sp) => sp.playerId),
+                      getName,
+                    );
+                    try {
+                      await shareTricountCsv(csv);
+                    } catch (e) {
+                      console.warn('No se pudo exportar a Tricount', e);
+                    }
+                  }}
+                  style={styles.copyBtn}
+                >
+                  <Text style={styles.copyBtnText}>📤 Tricount</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   onPress={async () => {
                     const lines = settlements.map((s) => {
@@ -265,6 +273,7 @@ export function ChipCountSection({ sessionId, sessionPlayers, allPlayers, player
                 >
                   <Text style={styles.copyBtnText}>{copied ? '✓ Copiado' : '📋 Copiar'}</Text>
                 </TouchableOpacity>
+                </View>
               </View>
               {settlements.map((s, idx) => {
                 const paid = paidSettlements.has(idx);

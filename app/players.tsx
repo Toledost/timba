@@ -16,6 +16,7 @@ import { usePlayersStore, useHistoryStore, useSessionStore } from '../src/store'
 import { Player } from '../src/types';
 import { Colors, Spacing, FontSize } from '../src/theme';
 import { formatDateTime, formatCurrency } from '../src/utils/currency';
+import { computeRanking } from '../src/utils/ranking';
 
 export default function PlayersScreen() {
   const { players, addPlayer, updatePlayer, deletePlayer } = usePlayersStore();
@@ -29,6 +30,55 @@ export default function PlayersScreen() {
   const [deleteTarget, setDeleteTarget] = useState<Player | null>(null);
   const [nameError, setNameError] = useState('');
   const [statsPlayer, setStatsPlayer] = useState<Player | null>(null);
+  const [rankingOpen, setRankingOpen] = useState(true);
+
+  const ranking = useMemo(() => {
+    const byId = Object.fromEntries(players.map((p) => [p.id, p]));
+    return computeRanking(archivedSessions, (id) => byId[id]?.alias || byId[id]?.name);
+  }, [archivedSessions, players]);
+
+  const renderRanking = () => {
+    if (ranking.length === 0) return null;
+    return (
+      <View style={styles.rankingCard}>
+        <TouchableOpacity style={styles.rankingHeader} onPress={() => setRankingOpen((v) => !v)} activeOpacity={0.7}>
+          <Text style={styles.rankingTitle}>🏆 Ranking</Text>
+          <Text style={styles.rankingChevron}>{rankingOpen ? '▲' : '▼'}</Text>
+        </TouchableOpacity>
+        {rankingOpen && (
+          <>
+            <View style={[styles.rankingRow, styles.rankingHeadRow]}>
+              <Text style={[styles.rankPos, styles.rankHead]}>#</Text>
+              <Text style={[styles.rankName, styles.rankHead]}>Jugador</Text>
+              <Text style={[styles.rankNum, styles.rankHead]}>PJ</Text>
+              <Text style={[styles.rankNum, styles.rankHead]}>G</Text>
+              <Text style={[styles.rankMoney, styles.rankHead]}>Prom.</Text>
+              <Text style={[styles.rankMoney, styles.rankHead]}>Total</Text>
+            </View>
+            {ranking.map((r, i) => {
+              const color = (n: number) => (n > 0 ? Colors.green : n < 0 ? Colors.red : Colors.textSecondary);
+              const medal = i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : String(i + 1);
+              return (
+                <View key={r.playerId} style={styles.rankingRow}>
+                  <Text style={styles.rankPos}>{medal}</Text>
+                  <Text style={styles.rankName} numberOfLines={1}>{r.name}</Text>
+                  <Text style={styles.rankNum}>{r.games}</Text>
+                  <Text style={styles.rankNum}>{r.wins}</Text>
+                  <Text style={[styles.rankMoney, { color: color(r.average) }]} numberOfLines={1}>
+                    {r.average > 0 ? '+' : ''}{formatCurrency(Math.round(r.average))}
+                  </Text>
+                  <Text style={[styles.rankMoney, styles.rankTotal, { color: color(r.total) }]} numberOfLines={1}>
+                    {r.total > 0 ? '+' : ''}{formatCurrency(r.total)}
+                  </Text>
+                </View>
+              );
+            })}
+            <Text style={styles.rankLegend}>PJ: partidas jugadas · G: partidas ganadas</Text>
+          </>
+        )}
+      </View>
+    );
+  };
 
   const playerStats = useMemo(() => {
     if (!statsPlayer) return null;
@@ -170,9 +220,12 @@ export default function PlayersScreen() {
         }
         contentContainerStyle={{ paddingBottom: 100 }}
         ListHeaderComponent={
-          <Text style={styles.countLabel}>
-            {players.length} jugador{players.length !== 1 ? 'es' : ''}
-          </Text>
+          <>
+            {renderRanking()}
+            <Text style={styles.countLabel}>
+              {players.length} jugador{players.length !== 1 ? 'es' : ''}
+            </Text>
+          </>
         }
       />
 
@@ -734,5 +787,78 @@ const styles = StyleSheet.create({
   winBarPct: {
     fontSize: FontSize.xs,
     fontWeight: '700',
+  },
+  rankingCard: {
+    backgroundColor: Colors.surface,
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    marginHorizontal: Spacing.md,
+    marginTop: Spacing.md,
+    paddingHorizontal: Spacing.md,
+    paddingBottom: Spacing.sm,
+  },
+  rankingHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    paddingVertical: Spacing.md,
+  },
+  rankingTitle: {
+    color: Colors.text,
+    fontSize: FontSize.md,
+    fontWeight: '700',
+  },
+  rankingChevron: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.sm,
+  },
+  rankingRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  rankingHeadRow: {
+    borderTopWidth: 0,
+    paddingTop: 0,
+  },
+  rankHead: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.xs,
+    fontWeight: '700',
+  },
+  rankPos: {
+    width: 28,
+    color: Colors.textSecondary,
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+  },
+  rankName: {
+    flex: 1,
+    color: Colors.text,
+    fontSize: FontSize.sm,
+    fontWeight: '600',
+  },
+  rankNum: {
+    width: 28,
+    textAlign: 'center',
+    color: Colors.textSecondary,
+    fontSize: FontSize.sm,
+  },
+  rankMoney: {
+    width: 74,
+    textAlign: 'right',
+    fontSize: FontSize.xs,
+  },
+  rankTotal: {
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+  },
+  rankLegend: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.xs,
+    marginTop: Spacing.xs,
   },
 });

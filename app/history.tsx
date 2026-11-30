@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocalSearchParams } from 'expo-router';
 import {
   View,
@@ -12,9 +12,12 @@ import {
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ResultCard } from '../src/components/ResultCard';
+import { shareViewAsImage, canShareImage } from '../src/utils/shareImage';
 import { useSessionStore, usePlayersStore, useConfigStore, useHistoryStore } from '../src/store';
 import { BANCA_ID } from '../src/types';
 import { formatCurrency, formatDateTime } from '../src/utils/currency';
+import { computeSettlements } from '../src/utils/balance';
+import { buildTricountCsv, shareTricountCsv } from '../src/utils/tricount';
 import { Colors, Spacing, FontSize } from '../src/theme';
 import { ChipCountSection } from '../src/components/ChipCountSection';
 import { TransactionModal } from '../src/components/TransactionModal';
@@ -84,6 +87,7 @@ export default function HistoryScreen() {
   const [archivedOpen, setArchivedOpen] = useState(false);
   const [deleteSessionTarget, setDeleteSessionTarget] = useState<string | null>(null);
   const [resultCardSession, setResultCardSession] = useState<typeof archivedSessions[number] | null>(null);
+  const resultCardRef = useRef<View>(null);
 
   const shareSession = async (as: typeof archivedSessions[number]) => {
     const durationMs = as.durationMs ?? (as.endedAt - as.startedAt);
@@ -126,6 +130,11 @@ export default function HistoryScreen() {
               const durationH = Math.floor(durMs / 3600000);
               const durationM = Math.floor((durMs % 3600000) / 60000);
               const durationStr = `${String(durationH).padStart(2, '0')}:${String(durationM).padStart(2, '0')}`;
+              const archivedName = (id: string) =>
+                as.playerResults.find((pr) => pr.playerId === id)?.playerName ?? id;
+              const archivedSettlements = computeSettlements(
+                as.playerResults.map((pr) => ({ id: pr.playerId, net: pr.netResult }))
+              );
               return (
                 <View key={as.id} style={styles.archivedCard}>
                   <View style={styles.archivedHeader}>
@@ -163,6 +172,40 @@ export default function HistoryScreen() {
                       </Text>
                     </View>
                   ))}
+                  {archivedSettlements.length > 0 && (
+                    <View style={styles.archivedSettlements}>
+                      <View style={styles.archivedSettlementsHeader}>
+                        <Text style={styles.archivedSettlementsTitle}>PAGOS A REALIZAR</Text>
+                        <TouchableOpacity
+                          onPress={async () => {
+                            const date = new Date(as.startedAt);
+                            const csv = buildTricountCsv(
+                              archivedSettlements,
+                              as.playerResults.map((pr) => pr.playerId),
+                              archivedName,
+                              date,
+                            );
+                            try {
+                              await shareTricountCsv(csv, date);
+                            } catch (e) {
+                              console.warn('No se pudo exportar a Tricount', e);
+                            }
+                          }}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Text style={styles.shareBtn}>📤 Tricount</Text>
+                        </TouchableOpacity>
+                      </View>
+                      {archivedSettlements.map((s, idx) => (
+                        <Text key={idx} style={styles.archivedSettlementRow}>
+                          <Text style={{ color: Colors.red, fontWeight: '700' }}>{archivedName(s.from)}</Text>
+                          <Text style={{ color: Colors.textSecondary }}> le paga a </Text>
+                          <Text style={{ color: Colors.green, fontWeight: '700' }}>{archivedName(s.to)}</Text>
+                          <Text style={{ color: Colors.text, fontWeight: '700' }}> {formatCurrency(s.amount)}</Text>
+                        </Text>
+                      ))}
+                    </View>
+                  )}
                   {(as.biggestWinner || as.biggestLoser || as.totalInPlay) && (
                     <View style={styles.statsRow}>
                       {as.totalInPlay != null && (
@@ -277,8 +320,26 @@ export default function HistoryScreen() {
       <View style={styles.overlay}>
         <View style={[styles.confirmSheet, { maxHeight: '90%', width: '100%' }]}>
           <ScrollView>
-            {resultCardSession && <ResultCard session={resultCardSession} />}
+            {resultCardSession && (
+              <View ref={resultCardRef} collapsable={false} style={{ backgroundColor: Colors.surface }}>
+                <ResultCard session={resultCardSession} />
+              </View>
+            )}
           </ScrollView>
+          {canShareImage && (
+            <TouchableOpacity
+              style={[styles.cancelBtn, { backgroundColor: Colors.blue, borderRadius: 10, marginTop: Spacing.sm }]}
+              onPress={async () => {
+                try {
+                  await shareViewAsImage(resultCardRef, 'Compartir resultado');
+                } catch (e) {
+                  console.warn('No se pudo compartir la imagen', e);
+                }
+              }}
+            >
+              <Text style={[styles.cancelBtnText, { color: Colors.white, fontWeight: '700' }]}>📸 Compartir imagen</Text>
+            </TouchableOpacity>
+          )}
           <TouchableOpacity style={styles.cancelBtn} onPress={() => setResultCardSession(null)}>
             <Text style={styles.cancelBtnText}>Cerrar</Text>
           </TouchableOpacity>
@@ -652,6 +713,28 @@ const styles = StyleSheet.create({
   archivedPlayerResult: {
     fontSize: FontSize.sm,
     fontWeight: '700',
+  },
+  archivedSettlements: {
+    marginTop: Spacing.sm,
+    paddingTop: Spacing.sm,
+    borderTopWidth: 1,
+    borderTopColor: Colors.border,
+  },
+  archivedSettlementsHeader: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    marginBottom: 4,
+  },
+  archivedSettlementsTitle: {
+    color: Colors.textSecondary,
+    fontSize: FontSize.xs,
+    fontWeight: '700',
+    letterSpacing: 1,
+  },
+  archivedSettlementRow: {
+    fontSize: FontSize.sm,
+    paddingVertical: 3,
   },
 
   shareBtn: {

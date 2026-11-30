@@ -49,6 +49,14 @@ Default multiplier: ×10 → **$4,550 per game**
 4. Transaction pushed to `session.transactions`
 5. Undo reverses the last transaction and pops it from the array
 
+### Pagos a realizar (settlements)
+- Se calculan con `computeSettlements` (`src/utils/balance.ts`) a partir de los saldos netos; las partidas archivadas los recalculan desde `playerResults`.
+- Cada monto se redondea **hacia arriba** a 1 decimal (`roundUpToTenth`: 10.33 → 10.4). Nunca hacia abajo: quien cobra no puede recibir menos de lo que le corresponde.
+- El CSV de Tricount (`src/utils/tricountCsv.ts`) usa exactamente esos mismos montos.
+
+### Backup
+`src/utils/backup.ts` exporta/restaura todas las claves de AsyncStorage que empiezan con `@timba:`. Si agregás una clave nueva, usá ese prefijo para que entre en el backup. Los `loadX()` de los stores deben resetear al estado inicial cuando su clave no existe (lo necesita la restauración).
+
 ## Store Architecture
 Each store has its own AsyncStorage key and a `loadX()` action called once from `app/_layout.tsx` on mount.
 
@@ -64,6 +72,7 @@ npm install          # Install dependencies
 npx expo start       # Start dev server (scan QR with Expo Go)
 npx expo start --android
 npx expo start --ios
+npm test             # Jest (jest-expo) — tests en src/utils/__tests__
 ```
 
 ## Color Scheme
