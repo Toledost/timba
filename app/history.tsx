@@ -9,6 +9,7 @@ import {
   Modal,
   Share,
   ScrollView,
+  useWindowDimensions,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ResultCard } from '../src/components/ResultCard';
@@ -88,6 +89,7 @@ export default function HistoryScreen() {
   const [deleteSessionTarget, setDeleteSessionTarget] = useState<string | null>(null);
   const [resultCardSession, setResultCardSession] = useState<typeof archivedSessions[number] | null>(null);
   const resultCardRef = useRef<View>(null);
+  const { height: windowHeight } = useWindowDimensions();
 
   const shareSession = async (as: typeof archivedSessions[number]) => {
     const durationMs = as.durationMs ?? (as.endedAt - as.startedAt);
@@ -318,8 +320,8 @@ export default function HistoryScreen() {
   const renderResultCardModal = () => (
     <Modal visible={!!resultCardSession} transparent animationType="slide" onRequestClose={() => setResultCardSession(null)}>
       <View style={styles.overlay}>
-        <View style={[styles.confirmSheet, { maxHeight: '90%', width: '100%' }]}>
-          <ScrollView>
+        <View style={[styles.confirmSheet, { maxHeight: windowHeight * 0.85, width: '100%' }]}>
+          <ScrollView style={{ flexGrow: 0, flexShrink: 1 }}>
             {resultCardSession && (
               <View ref={resultCardRef} collapsable={false} style={{ backgroundColor: Colors.surface }}>
                 <ResultCard session={resultCardSession} />
