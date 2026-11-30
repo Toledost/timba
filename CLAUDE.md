@@ -4,9 +4,10 @@
 Timba is a React Native + Expo mobile app for tracking poker chip balances during live sessions. It runs 100% offline using AsyncStorage for local persistence. No backend, no login.
 
 ## Tech Stack
-- **React Native 0.74** + **Expo ~51** (managed workflow)
-- **TypeScript** (strict mode)
-- **Expo Router v3** (file-based routing, tab navigator)
+- **React Native 0.76** + **Expo ~52** (`android/` generado con `expo prebuild`)
+- **React 18.3**
+- **TypeScript ~5.3** (strict mode)
+- **Expo Router v4** (file-based routing, tab navigator)
 - **Zustand ^4** (state management)
 - **@react-native-async-storage/async-storage 1.23** (local persistence)
 
